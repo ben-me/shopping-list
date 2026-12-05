@@ -26,6 +26,7 @@ its migrations, and the Worker(s):
 pnpm dev            # the dev stack (API workerd :8787 + vite :5173)
 pnpm dev:e2e        # the isolated e2e stack (what the e2e suite starts)
 pnpm db:generate    # generate a versioned D1 migration from src/schema.ts
+pnpm db:reset:e2e   # drop the e2e stage's state (a no-op when it was never created)
 pnpm type-check     # type-check (tsc --noEmit)
 pnpm lint           # lint (oxlint)
 pnpm fmt            # format (oxfmt)
