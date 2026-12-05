@@ -27,10 +27,10 @@
     "lint:fix": "oxlint --fix"
   },
   "dependencies": {
-    "@better-auth/drizzle-adapter": "^1.7.1",
+    "@better-auth/drizzle-adapter": "^1.7.7",
     "better-auth": "catalog:",
     "drizzle-orm": "1.0.0-rc.5-ab785fc",
-    "hono": "^4.13.5"
+    "hono": "^4.13.16"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260826.1",
