@@ -117,4 +117,31 @@ describe("Items on a List", () => {
     expect(await db.getItems(list.id)).toEqual([serverItem]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
+
+  it("shows a pulled List in position order, so the newest Item still leads after Sync", async () => {
+    const milk: Item = {
+      id: "item-milk",
+      listId: list.id,
+      name: "Milk",
+      checked: false,
+      position: 0,
+      createdAt: "2026-02-01T09:00:00.000Z",
+      updatedAt: "2026-02-01T09:00:00.000Z",
+    };
+    const bread: Item = {
+      id: "item-bread",
+      listId: list.id,
+      name: "Bread",
+      checked: false,
+      position: -1,
+      createdAt: "2026-02-01T10:00:00.000Z",
+      updatedAt: "2026-02-01T10:00:00.000Z",
+    };
+    // Delivered out of display order: the Store's position sort decides, not arrival.
+    stubApi({ [`GET /api/lists/${list.id}/items`]: { items: [milk, bread] } });
+
+    await syncItemsFromServer(db, list.id);
+
+    expect((await db.getItems(list.id)).map((i) => i.name)).toEqual(["Bread", "Milk"]);
+  });
 });
