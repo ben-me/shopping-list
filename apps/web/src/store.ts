@@ -287,7 +287,11 @@ export class ShoppingDb extends Dexie {
     });
   }
 
+  /** A server copy of a List, with the same tombstone guard as {@link syncItem}. */
   async syncList(list: List): Promise<void> {
+    if (await this.hasPendingDelete("list", list.id)) {
+      return;
+    }
     await this.lists.put(list);
   }
 
@@ -346,9 +350,38 @@ export class ShoppingDb extends Dexie {
   /**
    * Drop a List and everything that belongs to it, queued writes included.
    * Member names stay: they belong to the Member, not the List.
+   *
+   * This is the path for removal the server drove — a revoked Membership,
+   * another user's rows — so it queues nothing: the server is already ahead of
+   * the device and must not be told to delete a List again.
    */
   async removeList(listId: string): Promise<void> {
     forgetReads(listId);
+    await this.transaction("rw", this.listTables, () => this.dropListRows(listId));
+  }
+
+  /**
+   * Delete a List the Owner asked for: the rows go in the same transaction that
+   * queues one server delete, so the List is gone offline and a reload cannot
+   * bring it back. Every earlier write for the List is dropped with it — a
+   * still-queued create or update would be replayed first and could recreate
+   * the List this delete is asked to remove.
+   */
+  async deleteList(listId: string): Promise<void> {
+    forgetReads(listId);
+    await this.transaction("rw", this.listTables, async () => {
+      await this.dropListRows(listId);
+      await this.queueOutboxWrite({ targetType: "list", targetId: listId, operation: "delete" });
+    });
+  }
+
+  /** Everything one List owns. Only ever consistent together, so one transaction covers them all. */
+  private get listTables() {
+    return [this.lists, this.items, this.payments, this.memberships, this.outbox];
+  }
+
+  /** The rows of one List, queued writes included. The caller owns the transaction. */
+  private async dropListRows(listId: string): Promise<void> {
     const outboxIds = (
       await this.outbox
         .filter(

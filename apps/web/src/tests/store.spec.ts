@@ -132,7 +132,43 @@ describe("ShoppingDb", () => {
     expect(await db.getItems(list.id)).toEqual([]);
     expect(await db.getPayments(list.id)).toEqual([]);
     expect(await db.getMemberships(list.id)).toEqual([]);
+    // The server drove this removal, so nothing is queued to ask it again.
     expect(await db.pendingOutboxEntries()).toEqual([]);
+  });
+
+  it("deleteList drops the List with its rows in one transaction and queues one server delete", async () => {
+    const otherList: List = { ...list, id: "list-2", name: "Other" };
+    await db.putList(list);
+    await db.putItem(milk);
+    await db.putPayment(pay1);
+    await db.syncMembership({ listId: list.id, memberId: "user-2", joinedAt: now() });
+    await db.putList(otherList);
+    await db.putItem({ ...bread, listId: otherList.id });
+    await db.putMemberNames([{ memberId: "user-2", name: "Sam" }]);
+
+    await db.deleteList(list.id);
+
+    expect(await db.getLists()).toEqual([otherList]);
+    expect(await db.getItems(list.id)).toEqual([]);
+    expect(await db.getPayments(list.id)).toEqual([]);
+    expect(await db.getMemberships(list.id)).toEqual([]);
+    expect(await db.getItems(otherList.id)).toEqual([{ ...bread, listId: otherList.id }]);
+    // Every queued write for the List went with it: replaying a create or an
+    // update would recreate the List the delete is asked to remove. Names
+    // belong to the Member, so they stay.
+    const pending = (await db.pendingOutboxEntries()).filter(
+      (entry) => entry.targetId === list.id || entry.listId === list.id,
+    );
+    expect(pending).toMatchObject([
+      { targetType: "list", targetId: list.id, operation: "delete", syncedAt: null },
+    ]);
+    expect(await db.getMemberNames()).toEqual({ "user-2": "Sam" });
+
+    // A second delete replaces the queued one instead of stacking a pair.
+    await db.deleteList(list.id);
+    expect(
+      (await db.pendingOutboxEntries()).filter((entry) => entry.operation === "delete"),
+    ).toHaveLength(1);
   });
 
   it("syncs a List into the local Store without queuing an outbox write", async () => {
@@ -140,6 +176,18 @@ describe("ShoppingDb", () => {
 
     expect(await db.getLists()).toEqual([list]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
+  });
+
+  it("does not resurrect a List the local outbox still owes a delete for", async () => {
+    await db.putList(list);
+    await db.deleteList(list.id);
+
+    // A pull that was in flight when the List was deleted comes back with the
+    // server's copy — it must not undo the local delete.
+    await db.syncList({ ...list, name: "Renamed elsewhere" });
+
+    expect(await db.getList(list.id)).toBeUndefined();
+    expect((await db.pendingOutboxEntries()).map((entry) => entry.operation)).toEqual(["delete"]);
   });
 
   it("captures a write made with no connection into the outbox, tagged for the next Sync", async () => {

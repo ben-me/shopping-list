@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { jsonResponse } from "./support/app";
 
 import type { Item, List } from "@shopping-list/api/domain";
-import { createList, syncFromServer, syncOutbox } from "../lists";
+import { createList, deleteList, syncFromServer, syncOutbox } from "../lists";
 import { ShoppingDb } from "../store";
 
 let dbNumber = 0;
@@ -234,6 +234,94 @@ describe("syncOutbox", () => {
     // Only the delete survives: the update was never sent, so it must not be
     // left claiming that it was.
     expect((await db.outbox.toArray()).map((entry) => entry.operation)).toEqual(["delete"]);
+  });
+});
+
+describe("deleteList", () => {
+  const list: List = {
+    id: "list-1",
+    ownerId: "user-1",
+    name: "Household",
+    createdAt: "2026-09-01T00:00:00.000Z",
+    updatedAt: "2026-09-01T00:00:00.000Z",
+  };
+  const milk: Item = {
+    id: "item-1",
+    listId: list.id,
+    name: "Milk",
+    checked: false,
+    position: 0,
+    createdAt: "2026-09-01T00:00:00.000Z",
+    updatedAt: "2026-09-01T00:00:00.000Z",
+  };
+
+  it("removes the List straight away and keeps the delete queued while offline", async () => {
+    const fetchImpl = stubFetch(() => new Response(null, { status: 503 }));
+    await db.syncList(list);
+    await db.syncItem(milk);
+
+    await deleteList(db, list.id);
+
+    expect(await db.getLists()).toEqual([]);
+    expect(await db.getItems(list.id)).toEqual([]);
+    expect(await db.pendingOutboxEntries()).toMatchObject([
+      { targetType: "list", targetId: list.id, operation: "delete", syncedAt: null },
+    ]);
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `/api/lists/${list.id}`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+  });
+
+  it("retries a failed delete on the next Sync and clears it once the server answers", async () => {
+    stubFetch(() => new Response(null, { status: 503 }));
+    await db.syncList(list);
+    await deleteList(db, list.id);
+    expect(await db.pendingOutboxEntries()).toHaveLength(1);
+
+    const sent = stubFetch(() => jsonResponse({ ok: true }));
+    await syncOutbox(db);
+
+    expect(sent).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveBeenCalledWith(
+      `/api/lists/${list.id}`,
+      expect.objectContaining({ method: "DELETE" }),
+    );
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+  });
+
+  it("sends no stale create or update after a List and its Items were made then deleted offline", async () => {
+    stubFetch(() => new Response(null, { status: 503 }));
+    const created = await createList(db, "user-1", "Household");
+    await db.putItem({ ...milk, listId: created.id });
+    await db.deleteList(created.id);
+
+    const sent: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        sent.push(`${init?.method ?? "GET"} ${String(input)}`);
+        return jsonResponse({ ok: true });
+      }),
+    );
+    await syncOutbox(db);
+
+    // The create and the Item write went with the List; replaying either could
+    // recreate what the delete removes, and the DELETE is idempotent anyway.
+    expect(sent).toEqual([`DELETE /api/lists/${created.id}`]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+  });
+
+  it("cannot be resurrected by a pull that still lists it while the delete is pending", async () => {
+    stubFetch(() => new Response(null, { status: 503 }));
+    await db.syncList(list);
+    await deleteList(db, list.id);
+
+    stubFetch(() => jsonResponse({ lists: [list] }));
+    await syncFromServer(db);
+
+    expect(await db.getLists()).toEqual([]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(1);
   });
 });
 
