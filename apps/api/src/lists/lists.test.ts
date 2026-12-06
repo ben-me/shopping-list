@@ -1,8 +1,13 @@
 import type { Miniflare } from "miniflare";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../index";
 import type { Db } from "../db";
+import { createInvitation } from "../invitations/queries";
+import { createItem } from "../items/queries";
 import { createMembership } from "../members/queries";
+import { createPayment } from "../payments/queries";
+import * as schema from "../schema";
 import {
   createList as createListViaApi,
   getUserId as getUserIdViaApi,
@@ -36,6 +41,43 @@ describe("lists endpoints", () => {
     return updateListViaApi(app, env, cookie, listId, name);
   }
 
+  function deleteList(cookie: string, listId: string) {
+    return app.request(`/api/lists/${listId}`, { method: "DELETE", headers: { cookie } }, env);
+  }
+
+  async function countRows(listId: string) {
+    return {
+      lists: (await db.select().from(schema.lists).where(eq(schema.lists.id, listId))).length,
+      memberships: (
+        await db.select().from(schema.memberships).where(eq(schema.memberships.listId, listId))
+      ).length,
+      invitations: (
+        await db.select().from(schema.invitations).where(eq(schema.invitations.listId, listId))
+      ).length,
+      items: (await db.select().from(schema.items).where(eq(schema.items.listId, listId))).length,
+      payments: (await db.select().from(schema.payments).where(eq(schema.payments.listId, listId)))
+        .length,
+    };
+  }
+
+  async function seedListRows(listId: string, ownerId: string, memberId: string) {
+    const suffix = crypto.randomUUID();
+    await createMembership(db, { listId, memberId });
+    await createInvitation(db, {
+      listId,
+      email: `invitee-${suffix}@example.com`,
+      invitedById: ownerId,
+      token: `token-${suffix}`,
+    });
+    await createItem(db, { listId, name: "Milk" });
+    await createPayment(db, {
+      listId,
+      memberId: ownerId,
+      amountInCents: 500,
+      paidAt: "2026-01-01",
+    });
+  }
+
   beforeAll(async () => {
     ({ mf, env, app, db } = await startTestApp("local-d1-lists-db"));
   });
@@ -53,6 +95,9 @@ describe("lists endpoints", () => {
 
     const put = await app.request("/api/lists/any", { method: "PUT" }, env);
     expect(put.status).toBe(401);
+
+    const del = await app.request("/api/lists/any", { method: "DELETE" }, env);
+    expect(del.status).toBe(401);
   });
 
   it("creates a List owned by the caller, and a retry returns that same List", async () => {
@@ -172,6 +217,111 @@ describe("lists endpoints", () => {
     expect(body).toEqual({
       error: { status: 400, code: "bad_request", message: "List name is required" },
     });
+  });
+
+  it("lets the Owner delete a List, cascading its rows and leaving other Lists alone", async () => {
+    const owner = await signUp();
+    const ownerId = await getUserId(owner.cookie);
+    const member = await signUp();
+    const memberId = await getUserId(member.cookie);
+    const listId = "list-" + crypto.randomUUID();
+    const keeperId = "list-" + crypto.randomUUID();
+    await createList(owner.cookie, listId, "Household");
+    await createList(owner.cookie, keeperId, "Keeper");
+    await seedListRows(listId, ownerId, memberId);
+    await seedListRows(keeperId, ownerId, memberId);
+
+    const res = await deleteList(owner.cookie, listId);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+
+    expect(await countRows(listId)).toEqual({
+      lists: 0,
+      memberships: 0,
+      invitations: 0,
+      items: 0,
+      payments: 0,
+    });
+    expect(await countRows(keeperId)).toEqual({
+      lists: 1,
+      memberships: 1,
+      invitations: 1,
+      items: 1,
+      payments: 1,
+    });
+
+    for (const cookie of [owner.cookie, member.cookie]) {
+      const index = await app.request("/api/lists", { headers: { cookie } }, env);
+      const { lists } = (await index.json()) as { lists: List[] };
+      expect(lists.map((list) => list.id)).toContain(keeperId);
+      expect(lists.map((list) => list.id)).not.toContain(listId);
+
+      const read = await app.request(`/api/lists/${listId}`, { headers: { cookie } }, env);
+      expect(read.status).toBe(404);
+    }
+  });
+
+  it("refuses a delete from a Member or an outsider without changing the List", async () => {
+    const owner = await signUp();
+    const member = await signUp();
+    const outsider = await signUp();
+    const listId = "list-" + crypto.randomUUID();
+    await createList(owner.cookie, listId, "Household");
+    await createMembership(db, { listId, memberId: await getUserId(member.cookie) });
+    const before = await countRows(listId);
+
+    for (const cookie of [member.cookie, outsider.cookie]) {
+      const res = await deleteList(cookie, listId);
+      const body = (await res.json()) as ApiErrorEnvelope;
+      expect(res.status).toBe(403);
+      expect(body).toEqual({
+        error: {
+          status: 403,
+          code: "forbidden",
+          message: "Only the Owner can delete this list",
+        },
+      });
+    }
+
+    expect(await countRows(listId)).toEqual(before);
+    const read = await app.request(
+      `/api/lists/${listId}`,
+      { headers: { cookie: owner.cookie } },
+      env,
+    );
+    expect(read.status).toBe(200);
+    expect(((await read.json()) as { list: List }).list.name).toBe("Household");
+  });
+
+  it("treats repeated and unknown deletes as successful no-ops", async () => {
+    const { cookie } = await signUp();
+    const listId = "list-" + crypto.randomUUID();
+    await createList(cookie, listId, "Household");
+
+    const first = await deleteList(cookie, listId);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toEqual({ ok: true });
+
+    const retry = await deleteList(cookie, listId);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toEqual({ ok: true });
+
+    const unknownId = "list-" + crypto.randomUUID();
+    const unknown = await deleteList(cookie, unknownId);
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual({ ok: true });
+    expect(await countRows(unknownId)).toEqual({
+      lists: 0,
+      memberships: 0,
+      invitations: 0,
+      items: 0,
+      payments: 0,
+    });
+
+    const index = await app.request("/api/lists", { headers: { cookie } }, env);
+    const { lists } = (await index.json()) as { lists: List[] };
+    expect(lists.map((list) => list.id)).not.toContain(listId);
+    expect(lists.map((list) => list.id)).not.toContain(unknownId);
   });
 
   it("lists the Lists the user owns or has joined", async () => {
