@@ -47,10 +47,14 @@ async function drainOutbox(db: ShoppingDb): Promise<void> {
       if (!list) {
         return false;
       }
-      const { list: serverList } = await apiFetch<{ list: List }>(`/api/lists/${list.id}`, {
-        method: "PUT",
-        body: { name: list.name },
-      });
+      const creates = entry.operation === "create";
+      const { list: serverList } = await apiFetch<{ list: List }>(
+        creates ? "/api/lists" : `/api/lists/${list.id}`,
+        {
+          method: creates ? "POST" : "PUT",
+          body: creates ? { id: list.id, name: list.name } : { name: list.name },
+        },
+      );
       if (serverList?.id) {
         await db.syncList(serverList);
       }

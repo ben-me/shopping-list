@@ -11,7 +11,7 @@ export interface MemberName {
   name: string;
 }
 
-export type OutboxOperation = "update" | "delete";
+export type OutboxOperation = "create" | "update" | "delete";
 
 export interface OutboxEntry {
   id?: number;
@@ -95,7 +95,7 @@ export class ShoppingDb extends Dexie {
     return this.writeWithOutbox(this.lists, () => this.lists.put(list), {
       targetType: "list",
       targetId: list.id,
-      operation: "update",
+      operation: "create",
     });
   }
 

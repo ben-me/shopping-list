@@ -39,17 +39,46 @@ describe("createList", () => {
     expect(outbox[0]).toMatchObject({
       targetType: "list",
       targetId: list.id,
-      operation: "update",
+      operation: "create",
       syncedAt: expect.any(String),
     });
     expect(fetchImpl).toHaveBeenCalledWith(
-      `/api/lists/${list.id}`,
+      "/api/lists",
       expect.objectContaining({
-        method: "PUT",
+        method: "POST",
         credentials: "include",
-        body: JSON.stringify({ name: "Household" }),
+        body: JSON.stringify({ id: list.id, name: "Household" }),
       }),
     );
+  });
+
+  it("retries a create whose first response was lost without duplicating the List", async () => {
+    stubFetch(() => new Response(null, { status: 503 }));
+    const list = await createList(db, "user-1", "Household");
+    expect(await db.pendingOutboxEntries()).toHaveLength(1);
+
+    const sent: string[] = [];
+    let attempt = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input, init) => {
+        sent.push(`${init?.method ?? "GET"} ${String(input)}`);
+        attempt += 1;
+        if (attempt === 1) {
+          throw new TypeError("connection lost");
+        }
+        return jsonResponse({ list: { ...list, updatedAt: "server" } });
+      }),
+    );
+
+    await expect(syncOutbox(db)).rejects.toThrow("connection lost");
+    expect(await db.pendingOutboxEntries()).toHaveLength(1);
+
+    await syncOutbox(db);
+
+    expect(sent).toEqual(["POST /api/lists", "POST /api/lists"]);
+    expect(await db.getList(list.id)).toEqual({ ...list, updatedAt: "server" });
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
   it("keeps the List locallyand leaves it pending when the server is unreachable", async () => {
@@ -87,8 +116,11 @@ describe("syncOutbox", () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(fetchImpl).toHaveBeenCalledWith(
-      `/api/lists/${list.id}`,
-      expect.objectContaining({ method: "PUT", body: JSON.stringify({ name: "Renamed" }) }),
+      "/api/lists",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ id: list.id, name: "Renamed" }),
+      }),
     );
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
@@ -134,7 +166,7 @@ describe("syncOutbox", () => {
     await Promise.all([first, second]);
 
     expect(mostConcurrent).toBe(1);
-    expect(sent).toEqual([`/api/lists/${list.id}`, `/api/lists/${list.id}`]);
+    expect(sent).toEqual(["/api/lists", "/api/lists"]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
