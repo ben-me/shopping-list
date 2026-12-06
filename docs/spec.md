@@ -27,21 +27,22 @@ A progressive web app a household signs into. Each member can create **Lists** o
 10. As the owner of a list, I want to remove a member, so that I can stop someone editing.
 11. As a member, I want every member (including the owner) to have equal edit rights, so that no one needs special permission to do the obvious thing.
 12. As a user, when a member leaves, I want their recorded payments to be left untouched, so that past spending history is preserved and the remaining members' split simply re-divides.
+13. As the owner of a list, I want to delete the list permanently, so that a finished or mistaken list disappears for everyone.
 
 **Payments & money**
-13. As a member, I want to record a payment against a list with an amount and a date, so that I can log what I paid.
-14. As a member, I want my payment to be a free amount not tied to any item, so that I don't have to attribute the register total to individual products.
-15. As a member, I want to edit my own payment's amount and date, so that I can fix a typo or correct a fat-fingered entry.
-16. As a member, I want to delete my own payment, so that I can remove an entry I entered by mistake.
-17. As a member, I want the app to store money in EUR only, so that I never juggle currencies or conversion rates.
-18. As a member, I want the app to treat each payment as an independent row, so that sync never tries to merge or dedupe my payments.
+14. As a member, I want to record a payment against a list with an amount and a date, so that I can log what I paid.
+15. As a member, I want my payment to be a free amount not tied to any item, so that I don't have to attribute the register total to individual products.
+16. As a member, I want to edit my own payment's amount and date, so that I can fix a typo or correct a fat-fingered entry.
+17. As a member, I want to delete my own payment, so that I can remove an entry I entered by mistake.
+18. As a member, I want the app to store money in EUR only, so that I never juggle currencies or conversion rates.
+19. As a member, I want the app to treat each payment as an independent row, so that sync never tries to merge or dedupe my payments.
 
 **Split & owed**
-19. As a member, I want the app to split the list's total paid evenly across all members, so that I know my fair share without arithmetic.
-20. As a member, I want to see how much I owe the group (in red), so that I know what to hand over.
-21. As a member, I want to see how much the group owes me (in green), so that I know what I'm owed.
-22. As a member of a list where I'm alone, I want to see only the running total of payments, with no owed figure, so that the UI isn't showing me an empty debt.
-23. As a member, I want the owed figure to be a single group net, so that debts don't chase each other pair-by-pair around the house.
+20. As a member, I want the app to split the list's total paid evenly across all members, so that I know my fair share without arithmetic.
+21. As a member, I want to see how much I owe the group (in red), so that I know what to hand over.
+22. As a member, I want to see how much the group owes me (in green), so that I know what I'm owed.
+23. As a member of a list where I'm alone, I want to see only the running total of payments, with no owed figure, so that the UI isn't showing me an empty debt.
+24. As a member, I want the owed figure to be a single group net, so that debts don't chase each other pair-by-pair around the house.
 
 ## Implementation Decisions
 
@@ -54,7 +55,7 @@ This spec synthesises `CONTEXT.md` and ADRs `0001`, `0002`, and `0003`.
 - **Schema.** The server keeps sqlite tables for Users, Lists, Memberships, Invitations, Items, and Payments. A Payment is a row with an amount (in EUR minor units), a date, the paying member, and the list it belongs to — nothing more. There is no per-item pricing, no currency column, no conversion tables.
 - **Split.** Equal is the only rule and is hardcoded in the Owed calculation; the List carries no `splitRule` field (ADR `0002`).
 - **Owed calculation.** For each member, `Owed = (total paid ÷ member count) − (member's contributed total)`. Positive means they owe the group (red); negative means the group owes them (green). It is a single pooled pot, never a pairwise graph. With no co-members, the app shows only the running total and no Owed figure.
-- **Membership.** The Owner is also a Member and has no privileged edit rights beyond creating the list and managing membership. Invitations are delivered in-app only: the invitee sees pending Invitations when signed in and accepts or declines. The app sends no outbound notification of any kind — no email, no push, no digest, no SMS.
+- **Membership.** The Owner is also a Member and has no privileged edit rights beyond creating the List, managing membership, and permanently deleting the List. Deletion is a hard delete: its Memberships, Invitations, Items and Payments go with it, online or offline, and there is no recovery. Invitations are delivered in-app only: the invitee sees pending Invitations when signed in and accepts or declines. The app sends no outbound notification of any kind — no email, no push, no digest, no SMS.
 - **Auth & accounts.** better-auth handles sign-in against sqlite (ADR `0003`). Accounts are provisioned rather than self-created: a one-time bootstrap sign-up, available only while the user table is empty, creates the Admin; afterwards sign-up is closed server-side (`disableSignUp`) and only the Admin can create further accounts through an admin-only route — password hashing stays with better-auth, never raw SQL. There is no email verification step: provisioning counts as verification.
 - **Money handling.** EUR only. Amounts are stored in minor units (cents) to avoid float drift. No multi-currency, no conversion, no per-list currency setting.
 - **PWA.** The app is installable and offline-capable; the offline path is what guarantees the store scenario keeps working with no wifi.
