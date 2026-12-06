@@ -17,7 +17,7 @@ Marking an Item as bought on the List. Independent of recording a Payment.
 _Avoid_: Buying, completing, marking done
 
 **Owner**:
-The user who created a ShoppingList and holds the power to invite and remove others.
+The user who created a ShoppingList and holds the power to invite and remove others, and to delete the List permanently.
 _Avoid_: Admin, creator, host
 
 **Member**:

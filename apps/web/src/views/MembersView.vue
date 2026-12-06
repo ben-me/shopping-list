@@ -7,10 +7,12 @@ import { useRoute, useRouter } from "vue-router";
 import type { ListInvitation } from "@shopping-list/api/domain";
 
 // Cross-file logic
+import { useDexieLiveData } from "../composables/useDexieLiveData";
 import { useLiveMembers } from "../composables/useLiveMembers";
 import { useLivePayments } from "../composables/useLivePayments";
 import { leaveList, removeMember, syncMembershipsFromServer } from "../members";
 import { createInvitation, listInvitations, revokeInvitation } from "../invitations";
+import { deleteList } from "../lists";
 import { useSyncPass, runSyncPass } from "../connectivity";
 import { db } from "../db";
 import { session } from "../session";
@@ -22,6 +24,7 @@ import { submit } from "../utils/submit";
 
 // Component-local
 import ListScreen from "../components/ListScreen.vue";
+import DeleteListPanel from "../components/DeleteListPanel.vue";
 import InvitationsPanel from "../components/InvitationsPanel.vue";
 
 // Route input
@@ -32,6 +35,7 @@ const listId = computed(() => String(route.params.listId ?? ""));
 // Live reads
 const members = useLiveMembers(listId);
 const payments = useLivePayments(listId);
+const list = useDexieLiveData([listId], () => db.getList(listId.value), undefined);
 
 // Local state
 const invitations = ref<ListInvitation[]>([]);
@@ -51,6 +55,7 @@ const invitePending = ref(false);
 const inviteForm = ref({
   email: "",
 });
+const deletePending = ref(false);
 
 // Standing
 const standing = computed(() =>
@@ -127,6 +132,23 @@ async function onRevoke(invitation: ListInvitation) {
   await logRejection(loadInvitations(), "Loading the invitations");
 }
 
+// The List is gone locally before the server hears about it, so an unreachable
+// server only leaves the delete queued: it never fails the local delete.
+async function onDelete() {
+  const deleted = await submit(
+    { error, busy: deletePending },
+    "Could not delete the list",
+    async () => {
+      await deleteList(db, listId.value);
+      await ignoreRejection(runSyncPass(db));
+    },
+  );
+  if (!deleted) {
+    return;
+  }
+  await router.push({ name: "lists" });
+}
+
 // Online-only: the server drops the Membership first.
 async function onLeave() {
   const left = await submit({ error, busy: leavePending }, "Could not leave the list", () =>
@@ -195,15 +217,24 @@ onMounted(() => {
       </p>
     </template>
 
-    <InvitationsPanel
-      v-if="showInvitations"
-      v-model:email="inviteForm.email"
-      :invitations="invitations"
-      :submitting="invitePending"
-      @invite="onInvite"
-      @revoke="onRevoke"
-    />
-    <p v-else-if="loaded" class="leave-row">
+    <template v-if="showInvitations">
+      <InvitationsPanel
+        v-model:email="inviteForm.email"
+        :invitations="invitations"
+        :submitting="invitePending"
+        @invite="onInvite"
+        @revoke="onRevoke"
+      />
+      <!-- The confirmation names the List, so it waits until the Store has read it. -->
+      <DeleteListPanel
+        v-if="list"
+        :list-name="list.name"
+        :deleting="deletePending"
+        @delete="onDelete"
+      />
+    </template>
+    <!-- A List already gone locally offers no Leave action while the route catches up. -->
+    <p v-else-if="loaded && list" class="leave-row">
       <button type="button" name="leave-list" :disabled="leavePending" @click="onLeave">
         Leave this list
       </button>
