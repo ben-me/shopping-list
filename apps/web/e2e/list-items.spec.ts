@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addItem, createList, input, itemRow, itemSettled, signUp } from "./support";
+import { addItem, createList, input, itemRow, itemRows, itemSettled, signUp } from "./support";
 
 /**
  * The real user flow, in a real browser against the dev stack: sign up,
@@ -13,17 +13,19 @@ test("a member can add, tick, un-tick, and remove Items, and the List survives r
   await signUp(page, "E2E Tester", request);
   await createList(page, "Groceries");
 
-  await test.step("add two Items", async () => {
+  await test.step("add two Items — the newest leads the List", async () => {
     await addItem(page, "Milk");
     await addItem(page, "Eggs");
+    await expect(itemRows(page)).toHaveText([/Eggs/, /Milk/]);
   });
 
-  await test.step("tick an Item off and reload — it stays ticked", async () => {
+  await test.step("tick an Item off and reload — it stays ticked, still newest first", async () => {
     await itemRow(page, "Milk").getByRole("checkbox").check();
     await itemSettled(page, "Milk", true);
     await page.reload();
     await expect(itemRow(page, "Milk").getByRole("checkbox")).toBeChecked();
     await expect(itemRow(page, "Eggs").getByRole("checkbox")).not.toBeChecked();
+    await expect(itemRows(page)).toHaveText([/Eggs/, /Milk/]);
   });
 
   await test.step("un-tick and reload — it stays un-ticked", async () => {
