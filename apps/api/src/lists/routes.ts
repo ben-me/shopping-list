@@ -3,7 +3,7 @@ import { requireMember, requireUser } from "../guards";
 import type { App } from "../http";
 import { getRequestContext, readJsonBody } from "../http";
 import { isMember } from "../members/queries";
-import { createList, getList, getListsForMember, updateList } from "./queries";
+import { createList, deleteList, getList, getListsForMember, updateList } from "./queries";
 
 export function registerListRoutes(app: App) {
   app.get("/api/lists/:listId", requireUser, requireMember, (c) => c.json({ list: c.get("list") }));
@@ -29,6 +29,19 @@ export function registerListRoutes(app: App) {
     }
     const list = await createList(db, { id: listId, ownerId: c.get("user").id, name });
     return c.json({ list }, 201);
+  });
+
+  // Idempotent: an offline delete can be replayed, even if the List is already absent.
+  app.delete("/api/lists/:listId", requireUser, async (c) => {
+    const { db, listId } = getRequestContext(c);
+    const existingList = await getList(db, listId);
+    if (existingList) {
+      if (existingList.ownerId !== c.get("user").id) {
+        throw new ForbiddenError("Only the Owner can delete this list");
+      }
+      await deleteList(db, listId);
+    }
+    return c.json({ ok: true });
   });
 
   app.put("/api/lists/:listId", requireUser, async (c) => {
