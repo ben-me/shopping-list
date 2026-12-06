@@ -9,7 +9,7 @@ import type { ListInvitation } from "@shopping-list/api/domain";
 // Cross-file logic
 import { useLiveMembers } from "../composables/useLiveMembers";
 import { useLivePayments } from "../composables/useLivePayments";
-import { leaveList, syncMembershipsFromServer } from "../members";
+import { leaveList, removeMember, syncMembershipsFromServer } from "../members";
 import { createInvitation, listInvitations, revokeInvitation } from "../invitations";
 import { useSyncPass, runSyncPass } from "../connectivity";
 import { db } from "../db";
@@ -46,6 +46,7 @@ watch(
   { once: true },
 );
 const leavePending = ref(false);
+const removePending = ref(false);
 const invitePending = ref(false);
 const inviteForm = ref({
   email: "",
@@ -98,6 +99,9 @@ const owedVoice = {
 /** The Owner is the first Member the Store lists, so the first row names them. */
 const isOwner = () => members.value[0]?.memberId === session.user?.id;
 
+/** The Owner removes every Member but themselves, so the List keeps an Owner. */
+const canRemove = (memberId: string) => isOwner() && memberId !== members.value[0]?.memberId;
+
 // Handlers
 async function loadInvitations() {
   invitations.value = await listInvitations(listId.value);
@@ -135,6 +139,16 @@ async function onLeave() {
   await router.push({ name: "lists" });
 }
 
+// The confirmation names the Member so the Owner removes the one they mean.
+async function onRemoveMember(member: { memberId: string; name: string }) {
+  if (!window.confirm(`Remove ${member.name} from this list?`)) {
+    return;
+  }
+  await submit({ error, busy: removePending }, "Could not remove the member", () =>
+    removeMember(db, listId.value, member.memberId),
+  );
+}
+
 // Sync wiring and lifecycle
 useSyncPass(async (db) => {
   await Promise.all([
@@ -161,6 +175,17 @@ onMounted(() => {
             <span v-if="row.share" class="member-share">{{ row.share }}</span>
             <span v-if="row.owed" class="member-owed">{{ row.owed }}</span>
           </div>
+          <button
+            v-if="canRemove(row.memberId)"
+            type="button"
+            name="remove-member"
+            class="member-remove"
+            :aria-label="`Remove ${row.name}`"
+            :disabled="removePending"
+            @click="onRemoveMember(row)"
+          >
+            Remove
+          </button>
         </li>
       </ul>
       <!-- A lone Member has no Owed figure; the running total stands in. -->
@@ -256,19 +281,20 @@ ul {
   }
 }
 
-/* The leave action reads as the text style of its siblings in the sheet, and
-   says so in the Owes colour rather than the button default. */
+/* The leave and remove actions read as the text style of their siblings in the
+   sheet, and say so in the Owes colour rather than the button default. */
 .leave-row {
   padding-block: var(--space-3);
+}
 
-  button {
-    border-color: transparent;
-    background-color: transparent;
-    color: var(--color-owes);
+.leave-row button,
+.member-remove {
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--color-owes);
 
-    &:hover:not(:disabled) {
-      background-color: var(--color-danger-soft);
-    }
+  &:hover:not(:disabled) {
+    background-color: var(--color-danger-soft);
   }
 }
 </style>
