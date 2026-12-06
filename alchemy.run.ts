@@ -1,5 +1,5 @@
 import * as Alchemy from "alchemy";
-import * as Cloudflare from "alchemy/Cloudflare";
+import * as Cloudflare from "@alchemy.run/cloudflare";
 import { CurrentStack } from "alchemy/Stack";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -16,8 +16,7 @@ export const Db = Cloudflare.D1.Database("db", {
 // Dev/e2e-only secret: these stages run a local workerd + D1 simulator, so a
 // bundled constant keeps them zero-setup (no .env). Deploys read the real
 // secret from Config.Redacted("BETTER_AUTH_SECRET") via the root .env.
-const LOCAL_BETTER_AUTH_SECRET =
-  "local-only-shopping-list-secret-for-devd-simulator";
+const LOCAL_BETTER_AUTH_SECRET = "local-only-shopping-list-secret-for-devd-simulator";
 
 // "placeholder" is what state CLI ops (state list/read/delete) resolve when
 // no stage is given, so they also load without env.
