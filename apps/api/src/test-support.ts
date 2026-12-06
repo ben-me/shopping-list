@@ -134,7 +134,35 @@ export async function getUserId(app: TestApp, env: AuthEnv, cookie: string) {
   return body.user.id;
 }
 
-export function putList(app: TestApp, env: AuthEnv, cookie: string, listId: string, name: string) {
+/** Create a List explicitly. The client picks the id, so a retry is idempotent. */
+export function createList(
+  app: TestApp,
+  env: AuthEnv,
+  cookie: string,
+  listId: string,
+  name: string,
+) {
+  return app.request(
+    "/api/lists",
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", cookie },
+      body: JSON.stringify({ id: listId, name }),
+    },
+    env,
+  );
+}
+
+/** Pre-#92 name kept so creation-only tests read the same; PUT no longer creates. */
+export const putList = createList;
+
+export function updateList(
+  app: TestApp,
+  env: AuthEnv,
+  cookie: string,
+  listId: string,
+  name: string,
+) {
   return app.request(
     `/api/lists/${listId}`,
     {
