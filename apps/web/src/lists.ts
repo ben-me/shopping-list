@@ -22,6 +22,16 @@ export async function createList(db: ShoppingDb, ownerId: string, name: string):
 }
 
 /**
+ * Delete a List, offline first: the rows go now and the queued delete asks the
+ * server for the same on the next Sync. A send that fails — no connection —
+ * leaves the entry pending, so coming back online retries it.
+ */
+export async function deleteList(db: ShoppingDb, listId: string): Promise<void> {
+  await db.deleteList(listId);
+  await syncOutbox(db).catch(() => undefined);
+}
+
+/**
  * Send everything queued, one send at a time. A caller arriving mid-send asks
  * for one more round rather than starting a second send, which would race the
  * first to the server with the same row and could leave the server behind the
@@ -43,6 +53,12 @@ export function syncOutbox(db: ShoppingDb): Promise<void> {
 async function drainOutbox(db: ShoppingDb): Promise<void> {
   await db.drainOutbox(async (entry) => {
     if (entry.targetType === "list") {
+      // The row is gone on purpose, so a List delete names the id it was queued
+      // for rather than reading a List the Store no longer holds.
+      if (entry.operation === "delete") {
+        await apiFetch(`/api/lists/${entry.targetId}`, { method: "DELETE" });
+        return true;
+      }
       const list = await db.getList(entry.targetId);
       if (!list) {
         return false;
