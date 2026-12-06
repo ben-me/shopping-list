@@ -155,11 +155,10 @@ describe("ShoppingDb", () => {
     expect(await db.getItems(otherList.id)).toEqual([{ ...bread, listId: otherList.id }]);
     // Every queued write for the List went with it: replaying a create or an
     // update would recreate the List the delete is asked to remove. Names
-    // belong to the Member, so they stay.
-    const pending = (await db.pendingOutboxEntries()).filter(
-      (entry) => entry.targetId === list.id || entry.listId === list.id,
-    );
-    expect(pending).toMatchObject([
+    // belong to the Member, so they stay — as do the other List's queued writes.
+    expect(await db.pendingOutboxEntries()).toMatchObject([
+      { targetType: "list", targetId: otherList.id, operation: "create" },
+      { targetType: "item", targetId: bread.id, listId: otherList.id, operation: "update" },
       { targetType: "list", targetId: list.id, operation: "delete", syncedAt: null },
     ]);
     expect(await db.getMemberNames()).toEqual({ "user-2": "Sam" });
