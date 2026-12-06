@@ -24,3 +24,4 @@ playwright-report/
 .playwright-mcp/
 .env
 .alchemy/
+.envrc

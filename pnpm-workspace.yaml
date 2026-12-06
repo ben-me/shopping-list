@@ -5,12 +5,12 @@ packages:
 storeDir: .pnpm-store
 
 catalog:
-  '@types/node': ^24.13.3
+  '@types/node': ^26.6.11
   better-auth: ^1.7.1
   oxfmt: ^0.64.0
   oxlint: ^1.74.0
   typescript: ^6.0.0
-  vitest: ^4.1.11
+  vitest: ^5.1.2
 
 allowBuilds:
   esbuild: true

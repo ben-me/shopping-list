@@ -18,12 +18,12 @@
   },
   "packageManager": "pnpm@12.8.1",
   "dependencies": {
-    "@effect/platform-node": "4.0.0-rc.118",
-    "alchemy": "2.0.0-beta.83",
-    "effect": "4.0.0-rc.118"
+    "@effect/platform-node": "4.2.0",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.0"
   },
   "devDependencies": {
-    "@effect/vitest": "4.0.0-rc.118",
+    "@effect/vitest": "4.2.0",
     "@types/node": "catalog:",
     "vitest": "catalog:"
   }
