@@ -1,9 +1,11 @@
 # 0001 - Server-authoritative, offline-capable local store
 
-The Lists are shared and multi-user, but the app must keep working without wifi on smartphones using the last-synced data.
+The app must converge across phones while remaining usable without wifi.
 
-We chose: the client is a locally-first PWA — dexie.js holds a working copy on the device, so the user can add Items, tick them, and record Payments with no network. The device is *not* the source of truth; the server (hono + sqlite) is. When a device returns online it syncs by exchanging patches, and the server reconciles.
+The server (hono + Cloudflare D1) is authoritative. Dexie holds each device's working copy and outbox; the UI reads locally, and supported writes are accepted offline. Sync drains pending writes before pulling server state. It runs on reconnect, on becoming visible, and periodically while visible and online; hidden apps do not poll.
 
-A deliberate consequence: sync **does not merge or dedupe**. If two members add the "same" Item offline, both copies persist. Buying-two-of-milk and both-recording-it are treated as two real events, not one to collapse. Payments are small, low-conflict records that reconcile on last-write-wins per field — a Member may edit their own Payment — and Item edits also converge on last-write-wins per field.
+Client-generated ids make offline creates and retries idempotent. Pending local deletes act as tombstones during pulls. The API accepts partial Item and Payment updates, but the current outbox serializes the record's current fields, so independent offline field edits are not guaranteed to merge.
 
-Chosen over device-authoritative sync (diverges across devices and needs conflict UI) because cross-device convergence is a hard requirement and this keeps a single authoritative store with a humble, predictable merge story.
+Independent records are never merged or deduped. Two devices adding the same Item name while offline can therefore persist two Items, and Payments always remain separate rows. There is no conflict-resolution UI.
+
+This keeps one authoritative store and avoids device-authoritative divergence.
