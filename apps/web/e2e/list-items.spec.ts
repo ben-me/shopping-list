@@ -13,9 +13,13 @@ test("a member can add, tick, un-tick, and remove Items, and the List survives r
   await signUp(page, "E2E Tester", request);
   await createList(page, "Groceries");
 
-  await test.step("add two Items", async () => {
+  await test.step("add two Items — the newest leads the List", async () => {
     await addItem(page, "Milk");
     await addItem(page, "Eggs");
+    await expect(page.getByRole("listitem").filter({ hasText: /Milk|Eggs/ })).toHaveText([
+      /Eggs/,
+      /Milk/,
+    ]);
   });
 
   await test.step("tick an Item off and reload — it stays ticked", async () => {

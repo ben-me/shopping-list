@@ -38,17 +38,35 @@ describe("Items on a List", () => {
     expect(await db.pendingOutboxEntries()).toHaveLength(1);
   });
 
-  it("puts a new Item after the ones already on the List", async () => {
+  it("prepends each new Item, so the newest leads the List", async () => {
     stubApi({});
 
     await addItem(db, list.id, "Milk");
     await addItem(db, list.id, "Bread");
+    await addItem(db, list.id, "Eggs");
 
     const items = await db.getItems(list.id);
     expect(items.map((i) => [i.name, i.position])).toEqual([
+      ["Eggs", -2],
+      ["Bread", -1],
       ["Milk", 0],
-      ["Bread", 1],
     ]);
+  });
+
+  it("prepends without renumbering a manually reordered List", async () => {
+    stubApi({});
+    const milk = await addItem(db, list.id, "Milk");
+    await addItem(db, list.id, "Bread");
+    await addItem(db, list.id, "Eggs");
+    await db.moveItem(list.id, milk.id, 0);
+    const reordered = await db.getItems(list.id);
+    expect(reordered.map((i) => i.name)).toEqual(["Milk", "Eggs", "Bread"]);
+
+    await addItem(db, list.id, "Butter");
+
+    const items = await db.getItems(list.id);
+    expect(items.map((i) => i.name)).toEqual(["Butter", "Milk", "Eggs", "Bread"]);
+    expect(items.slice(1)).toEqual(reordered);
   });
 
   it("rejects adding a blank Item name", async () => {

@@ -9,16 +9,14 @@ export async function addItem(db: ShoppingDb, listId: string, name: string): Pro
     throw new Error("Give the item a name");
   }
   const timestamp = now();
-  const position = (await db.getItems(listId)).reduce(
-    (max, item) => Math.max(max, item.position),
-    -1,
-  );
+  // New Items go on top: one step below the current first Item, so nothing is renumbered.
+  const [first] = await db.getItems(listId);
   const item: Item = {
     id: crypto.randomUUID(),
     listId,
     name: trimmed,
     checked: false,
-    position: position + 1,
+    position: first ? first.position - 1 : 0,
     createdAt: timestamp,
     updatedAt: timestamp,
   };
