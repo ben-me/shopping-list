@@ -80,3 +80,18 @@ export async function leaveList(db: ShoppingDb, listId: string): Promise<void> {
   await apiFetch(`/api/lists/${listId}/membership`, { method: "DELETE" });
   await db.removeList(listId);
 }
+
+/**
+ * The Owner removes a Member (ADR 0003). Online-only like leaving: it never
+ * queues in the offline outbox. The server drops the Membership first; only
+ * then does the device mirror the server's remaining Member set, so the live
+ * list and its Owed figures re-divide. A failed removal changes nothing locally.
+ */
+export async function removeMember(
+  db: ShoppingDb,
+  listId: string,
+  memberId: string,
+): Promise<void> {
+  await apiFetch(`/api/lists/${listId}/members/${memberId}`, { method: "DELETE" });
+  await syncMembershipsFromServer(db, listId);
+}

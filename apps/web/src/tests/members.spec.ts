@@ -3,7 +3,13 @@ import "fake-indexeddb/auto";
 import { jsonResponse } from "./support/app";
 
 import type { List } from "@shopping-list/api/domain";
-import { localMembers, leaveList, memberIdsOf, syncMembershipsFromServer } from "../members";
+import {
+  localMembers,
+  leaveList,
+  memberIdsOf,
+  removeMember,
+  syncMembershipsFromServer,
+} from "../members";
 import { ShoppingDb } from "../store";
 import now from "@/utils/now";
 
@@ -123,6 +129,50 @@ describe("localMembers", () => {
       { memberId: "user-2", name: "Two", joinedAt: "2026-01-01T00:00:00.000Z" },
       { memberId: "user-3", name: "Member", joinedAt: "2026-01-02T00:00:00.000Z" },
     ]);
+  });
+});
+
+describe("removeMember", () => {
+  it("deletes the Member, then mirrors the server's remaining set", async () => {
+    await joined("user-2", "2026-01-01T00:00:00.000Z");
+    const calls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = typeof input === "string" ? input : String(input);
+        calls.push(`${init?.method ?? "GET"} ${url}`);
+        if (init?.method === "DELETE") {
+          return jsonResponse({ ok: true });
+        }
+        return jsonResponse({
+          members: [{ memberId: list.ownerId, name: "Test User", joinedAt: list.createdAt }],
+        });
+      }),
+    );
+
+    await removeMember(db, list.id, "user-2");
+
+    // The server drops the Membership first; the refreshed set follows.
+    expect(calls).toEqual([
+      `DELETE /api/lists/${list.id}/members/user-2`,
+      `GET /api/lists/${list.id}/members`,
+    ]);
+    expect(await memberIdsOf(db, list)).toEqual(["user-1"]);
+  });
+
+  it("keeps the local Member set when the server refuses the removal", async () => {
+    await joined("user-2", "2026-01-01T00:00:00.000Z");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({ error: { message: "Only the Owner can remove a Member" } }, 403),
+      ),
+    );
+
+    await expect(removeMember(db, list.id, "user-2")).rejects.toThrow(
+      "Only the Owner can remove a Member",
+    );
+    expect(await memberIdsOf(db, list)).toEqual(["user-1", "user-2"]);
   });
 });
 

@@ -77,6 +77,14 @@ describe("members (who has access, and leaving — ADR 0003)", () => {
     return members;
   }
 
+  function deleteMember(cookie: string, listId: string, memberId: string) {
+    return app.request(
+      `/api/lists/${listId}/members/${memberId}`,
+      { method: "DELETE", headers: { cookie } },
+      env,
+    );
+  }
+
   it("names every Member, Owner first, for a joined Member too", async () => {
     const owner = await newUser("owner");
     const invitee = await newUser("invitee");
@@ -131,5 +139,84 @@ describe("members (who has access, and leaving — ADR 0003)", () => {
     expect(asError(await leaveRes.json()).error.message).toContain("Owner cannot leave");
 
     expect(await listIdsFor(owner.cookie)).toContain(listId);
+  });
+
+  it("lets the Owner remove a joined Member: access closes and their Payments stay", async () => {
+    const owner = await newUser("owner");
+    const invitee = await newUser("invitee");
+    const listId = await createListFor(owner.cookie);
+    await makeMember(owner.cookie, listId, invitee);
+    const paymentId = "pay-" + crypto.randomUUID();
+    const paymentRes = await app.request(
+      `/api/lists/${listId}/payments/${paymentId}`,
+      {
+        method: "PUT",
+        headers: { "content-type": "application/json", cookie: invitee.cookie },
+        body: JSON.stringify({ amountInCents: 500, paidAt: "2026-01-05T10:00:00.000Z" }),
+      },
+      env,
+    );
+    expect(paymentRes.status).toBe(201);
+
+    const removeRes = await deleteMember(owner.cookie, listId, invitee.id);
+    expect(removeRes.status).toBe(200);
+
+    // Access closes at once: the List and its Members read are gone for them.
+    expect(await listIdsFor(invitee.cookie)).not.toContain(listId);
+    const membersRes = await app.request(
+      `/api/lists/${listId}/members`,
+      { headers: { cookie: invitee.cookie } },
+      env,
+    );
+    expect(membersRes.status).toBe(403);
+    expect((await memberNames(owner.cookie, listId)).map((m) => m.memberId)).toEqual([owner.id]);
+
+    // Removal prunes access, not history: the Payment stays in the pot.
+    const paymentsRes = await app.request(
+      `/api/lists/${listId}/payments`,
+      { headers: { cookie: owner.cookie } },
+      env,
+    );
+    const { payments } = (await paymentsRes.json()) as {
+      payments: { id: string; memberId: string }[];
+    };
+    expect(payments).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: paymentId, memberId: invitee.id })]),
+    );
+  });
+
+  it("forbids a non-Owner from removing a Member", async () => {
+    const owner = await newUser("owner");
+    const invitee = await newUser("invitee");
+    const listId = await createListFor(owner.cookie);
+    await makeMember(owner.cookie, listId, invitee);
+
+    const removeRes = await deleteMember(invitee.cookie, listId, owner.id);
+    expect(removeRes.status).toBe(403);
+    expect(asError(await removeRes.json()).error.message).toContain("Only the Owner");
+
+    expect((await memberNames(owner.cookie, listId)).map((m) => m.memberId)).toEqual([
+      owner.id,
+      invitee.id,
+    ]);
+  });
+
+  it("forbids the Owner from removing themselves", async () => {
+    const owner = await newUser("owner");
+    const listId = await createListFor(owner.cookie);
+
+    const removeRes = await deleteMember(owner.cookie, listId, owner.id);
+    expect(removeRes.status).toBe(403);
+    expect(asError(await removeRes.json()).error.message).toContain("Owner cannot be removed");
+
+    expect(await listIdsFor(owner.cookie)).toContain(listId);
+  });
+
+  it("returns 404 for a user who is not a joined Member", async () => {
+    const owner = await newUser("owner");
+    const listId = await createListFor(owner.cookie);
+
+    const removeRes = await deleteMember(owner.cookie, listId, crypto.randomUUID());
+    expect(removeRes.status).toBe(404);
   });
 });

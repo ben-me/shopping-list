@@ -60,6 +60,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("MembersView", () => {
@@ -206,6 +207,7 @@ describe("MembersView", () => {
 
     expect(wrapper.find('input[name="invite-email"]').exists()).toBe(false);
     expect(wrapper.findAll('button[name="revoke-invitation"]')).toHaveLength(0);
+    expect(wrapper.findAll('button[name="remove-member"]')).toHaveLength(0);
     expect(wrapper.find('button[name="leave-list"]').exists()).toBe(true);
   });
 
@@ -233,6 +235,86 @@ describe("MembersView", () => {
 
     expect(left).toBe(true);
     expect(await db.getList(list.id)).toBeUndefined();
+  });
+
+  it("lets the Owner remove a Member after a confirmation naming them", async () => {
+    let serverMembers = members;
+    const { requests } = stubApi(
+      {
+        [`GET /api/lists/${list.id}/members`]: () => ({ members: serverMembers }),
+        [`GET /api/lists/${list.id}/invitations`]: { invitations: [] },
+        // The mount pass drains the Payment queued below.
+        [`PUT /api/lists/${list.id}/payments/*`]: {},
+        [`DELETE /api/lists/${list.id}/members/user-2`]: () => {
+          serverMembers = [members[0]!];
+          return { ok: true };
+        },
+      },
+      { user },
+    );
+    await db.putPayment({
+      id: "pay-1",
+      listId: list.id,
+      memberId: user.id,
+      amountInCents: 300,
+      paidAt: "2026-01-01T10:00:00.000Z",
+      createdAt: "2026-01-01T09:00:00.000Z",
+      updatedAt: "2026-01-01T09:00:00.000Z",
+    });
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true);
+
+    const wrapper = await mountMembers();
+    await awaitNames(wrapper);
+
+    const rows = wrapper.findAll("ul.rows > li");
+    expect(rows[0]!.find('button[name="remove-member"]').exists()).toBe(false);
+    expect(rows[1]!.find('button[name="remove-member"]').exists()).toBe(true);
+
+    // Cancelling names Ada but sends nothing and changes nothing.
+    await rows[1]!.find('button[name="remove-member"]').trigger("click");
+    await settle();
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Ada"));
+    expect(requests.filter((request) => request.method === "DELETE")).toHaveLength(0);
+    expect(wrapper.findAll("ul.rows > li")).toHaveLength(2);
+
+    await wrapper.find('button[name="remove-member"]').trigger("click");
+    await flushPromises();
+    await settle();
+
+    expect(requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(wrapper.findAll("ul.rows > li")).toHaveLength(1);
+    });
+    expect(wrapper.text()).not.toContain("Ada");
+    // The Split re-divides over the Member who remains: total, no Owed figure.
+    expect(wrapper.find(".member-total-paid").text()).toContain("3,00");
+  });
+
+  it("keeps the Members and shows the error when the removal fails", async () => {
+    stubApi(
+      {
+        ...membersRoute(members),
+        [`GET /api/lists/${list.id}/invitations`]: { invitations: [] },
+        [`DELETE /api/lists/${list.id}/members/user-2`]: () =>
+          jsonResponse({ error: { message: "Only the Owner can remove a Member" } }, 403),
+      },
+      { user },
+    );
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    const wrapper = await mountMembers();
+    await awaitNames(wrapper);
+
+    await wrapper.find('button[name="remove-member"]').trigger("click");
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.text()).toContain("Only the Owner can remove a Member");
+    expect(wrapper.text()).toContain("Ada");
+    expect(wrapper.findAll("ul.rows > li")).toHaveLength(2);
   });
 
   it("shows each Member's Share and Owed figure beside their name", async () => {
