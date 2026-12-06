@@ -105,8 +105,13 @@ export async function openMembers(page: Page) {
   await page.getByRole("link", { name: "Members" }).click();
 }
 
+/* Item rows carry a checkbox; nothing else on a List screen is a listitem with one. */
+export function itemRows(page: Page) {
+  return page.getByRole("listitem").filter({ has: page.getByRole("checkbox") });
+}
+
 export function itemRow(page: Page, name: string) {
-  return page.getByRole("listitem").filter({ hasText: name });
+  return itemRows(page).filter({ hasText: name });
 }
 
 /* An Invitation row: found by role and text, the email being unique to it. */
