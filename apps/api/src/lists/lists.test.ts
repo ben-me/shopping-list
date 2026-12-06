@@ -119,10 +119,30 @@ describe("lists endpoints", () => {
       },
     });
 
+    const member = await signUp();
+    await createMembership(db, { listId, memberId: await getUserId(member.cookie) });
+    const memberRes = await updateList(member.cookie, listId, "By a member");
+    expect(memberRes.status).toBe(200);
+    expect(((await memberRes.json()) as { list: List }).list).toMatchObject({
+      id: listId,
+      ownerId,
+      name: "By a member",
+    });
+
     const res = await updateList(owner.cookie, listId, "After");
     expect(res.status).toBe(200);
     const body = (await res.json()) as { list: List };
     expect(body.list).toMatchObject({ id: listId, ownerId, name: "After" });
+  });
+
+  it("rejects a create with a blank id", async () => {
+    const { cookie } = await signUp();
+
+    const res = await createList(cookie, "   ", "Household");
+    const body = (await res.json()) as ApiErrorEnvelope;
+
+    expect(res.status).toBe(400);
+    expect(body.error).toMatchObject({ code: "bad_request", message: "List id is required" });
   });
 
   it("returns 404 for a missing List without creating one", async () => {

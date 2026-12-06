@@ -125,6 +125,38 @@ describe("syncOutbox", () => {
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
+  it("sends a queued List update through PUT, never POST", async () => {
+    const fetchImpl = stubFetch(() => jsonResponse({ list: {} }));
+    const list: List = {
+      id: "list-1",
+      ownerId: "user-1",
+      name: "Household",
+      createdAt: "2026-09-01T00:00:00.000Z",
+      updatedAt: "2026-09-01T00:00:00.000Z",
+    };
+    await db.syncList(list);
+    // No local List edit queues one yet, so seed the entry the drain contract owns.
+    await db.outbox.add({
+      targetType: "list",
+      targetId: list.id,
+      operation: "update",
+      queuedAt: new Date().toISOString(),
+      syncedAt: null,
+    });
+
+    await syncOutbox(db);
+
+    // An update must never fall back to creating: that is how a delayed write
+    // would resurrect a List another device has already deleted.
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `/api/lists/${list.id}`,
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ name: "Household" }),
+      }),
+    );
+  });
+
   it("keeps one send at a time and picks up what was queued during it", async () => {
     const sent: string[] = [];
     let concurrent = 0;

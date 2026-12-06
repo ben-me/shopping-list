@@ -62,7 +62,7 @@ export async function updateList(
 }
 
 export interface CreateListInput {
-  /** The client picks the id when creating offline-first so Sync can upsert. */
+  /** The client picks the id when creating offline-first so a create retry names the same row. */
   id?: string;
   ownerId: string;
   name: string;
