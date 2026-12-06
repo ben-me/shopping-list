@@ -38,17 +38,35 @@ describe("Items on a List", () => {
     expect(await db.pendingOutboxEntries()).toHaveLength(1);
   });
 
-  it("puts a new Item after the ones already on the List", async () => {
+  it("prepends each new Item, so the newest leads the List", async () => {
     stubApi({});
 
     await addItem(db, list.id, "Milk");
     await addItem(db, list.id, "Bread");
+    await addItem(db, list.id, "Eggs");
 
     const items = await db.getItems(list.id);
     expect(items.map((i) => [i.name, i.position])).toEqual([
+      ["Eggs", -2],
+      ["Bread", -1],
       ["Milk", 0],
-      ["Bread", 1],
     ]);
+  });
+
+  it("prepends without renumbering a manually reordered List", async () => {
+    stubApi({});
+    const milk = await addItem(db, list.id, "Milk");
+    await addItem(db, list.id, "Bread");
+    await addItem(db, list.id, "Eggs");
+    await db.moveItem(list.id, milk.id, 0);
+    const reordered = await db.getItems(list.id);
+    expect(reordered.map((i) => i.name)).toEqual(["Milk", "Eggs", "Bread"]);
+
+    await addItem(db, list.id, "Butter");
+
+    const items = await db.getItems(list.id);
+    expect(items.map((i) => i.name)).toEqual(["Butter", "Milk", "Eggs", "Bread"]);
+    expect(items.slice(1)).toEqual(reordered);
   });
 
   it("rejects adding a blank Item name", async () => {
@@ -98,5 +116,32 @@ describe("Items on a List", () => {
 
     expect(await db.getItems(list.id)).toEqual([serverItem]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
+  });
+
+  it("shows a pulled List in position order, so the newest Item still leads after Sync", async () => {
+    const milk: Item = {
+      id: "item-milk",
+      listId: list.id,
+      name: "Milk",
+      checked: false,
+      position: 0,
+      createdAt: "2026-02-01T09:00:00.000Z",
+      updatedAt: "2026-02-01T09:00:00.000Z",
+    };
+    const bread: Item = {
+      id: "item-bread",
+      listId: list.id,
+      name: "Bread",
+      checked: false,
+      position: -1,
+      createdAt: "2026-02-01T10:00:00.000Z",
+      updatedAt: "2026-02-01T10:00:00.000Z",
+    };
+    // Delivered out of display order: the Store's position sort decides, not arrival.
+    stubApi({ [`GET /api/lists/${list.id}/items`]: { items: [milk, bread] } });
+
+    await syncItemsFromServer(db, list.id);
+
+    expect((await db.getItems(list.id)).map((i) => i.name)).toEqual(["Bread", "Milk"]);
   });
 });
