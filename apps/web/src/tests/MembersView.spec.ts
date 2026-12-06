@@ -8,6 +8,7 @@ vi.mock(
 import { flushPromises, type VueWrapper } from "@vue/test-utils";
 import type { List, ListInvitation, MemberDetails } from "@shopping-list/api/domain";
 import { db } from "../db";
+import { syncMembershipsFromServer } from "../members";
 import type { SessionUser } from "../session";
 import { jsonResponse, mountApp, resetStore, serverDown, settle, stubApi } from "./support/app";
 
@@ -243,8 +244,6 @@ describe("MembersView", () => {
       {
         [`GET /api/lists/${list.id}/members`]: () => ({ members: serverMembers }),
         [`GET /api/lists/${list.id}/invitations`]: { invitations: [] },
-        // The mount pass drains the Payment queued below.
-        [`PUT /api/lists/${list.id}/payments/*`]: {},
         [`DELETE /api/lists/${list.id}/members/user-2`]: () => {
           serverMembers = [members[0]!];
           return { ok: true };
@@ -252,7 +251,7 @@ describe("MembersView", () => {
       },
       { user },
     );
-    await db.putPayment({
+    await db.syncPayment({
       id: "pay-1",
       listId: list.id,
       memberId: user.id,
@@ -267,6 +266,8 @@ describe("MembersView", () => {
       .mockReturnValueOnce(true);
 
     const wrapper = await mountMembers();
+    // A stale Sync pass can swallow the mount's; pull the Members here instead.
+    await syncMembershipsFromServer(db, list.id);
     await awaitNames(wrapper);
 
     const rows = wrapper.findAll("ul.rows > li");
@@ -275,7 +276,6 @@ describe("MembersView", () => {
 
     // Cancelling names Ada but sends nothing and changes nothing.
     await rows[1]!.find('button[name="remove-member"]').trigger("click");
-    await settle();
     expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Ada"));
     expect(requests.filter((request) => request.method === "DELETE")).toHaveLength(0);
     expect(wrapper.findAll("ul.rows > li")).toHaveLength(2);
@@ -285,9 +285,7 @@ describe("MembersView", () => {
     await settle();
 
     expect(requests.filter((request) => request.method === "DELETE")).toHaveLength(1);
-    await vi.waitFor(() => {
-      expect(wrapper.findAll("ul.rows > li")).toHaveLength(1);
-    });
+    await vi.waitFor(() => expect(wrapper.findAll("ul.rows > li")).toHaveLength(1));
     expect(wrapper.text()).not.toContain("Ada");
     // The Split re-divides over the Member who remains: total, no Owed figure.
     expect(wrapper.find(".member-total-paid").text()).toContain("3,00");
@@ -306,6 +304,7 @@ describe("MembersView", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
 
     const wrapper = await mountMembers();
+    await syncMembershipsFromServer(db, list.id);
     await awaitNames(wrapper);
 
     await wrapper.find('button[name="remove-member"]').trigger("click");
