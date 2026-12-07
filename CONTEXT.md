@@ -19,4 +19,4 @@ A household PWA for sharing shopping Lists and recording Payments. Use this voca
 - **Owed** — A Member's assigned share minus their contributed total. Positive means they owe the group; negative means the group owes them. It is one group net, not pairwise debt. Avoid “Balance” for this figure.
 - **Sync** — Uploading queued local writes and pulling server state. It runs on reconnect, when the app becomes visible, and at intervals while visible and online.
 - **Offline Mode** — Using the last-synced Dexie data without network access. Supported local writes wait in the outbox for the next Sync.
-- **Duplicate** — Two independent records for the same intended thing. Sync does not merge or dedupe them; this is not a conflict.
+- **Duplicate** — Two independent records for the same intended thing. The web add flow rejects a submission whose trimmed name matches any Item in that List case-insensitively, but this is a submission guard, not a uniqueness constraint. Sync does not merge or dedupe independent offline or simultaneous adds; this is not a conflict.

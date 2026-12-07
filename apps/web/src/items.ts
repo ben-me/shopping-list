@@ -25,6 +25,23 @@ export async function addItem(db: ShoppingDb, listId: string, name: string): Pro
   return item;
 }
 
+/**
+ * The Item already on the List whose trimmed name matches, ignoring case.
+ * This guards a submission only: independent offline adds are still not merged.
+ */
+export async function findDuplicateItem(
+  db: ShoppingDb,
+  listId: string,
+  name: string,
+): Promise<Item | undefined> {
+  const wanted = name.trim().toLowerCase();
+  if (!wanted) {
+    return undefined;
+  }
+  const items = await db.getItems(listId);
+  return items.find((item) => item.name.trim().toLowerCase() === wanted);
+}
+
 export async function removeItem(db: ShoppingDb, item: Item): Promise<void> {
   await db.deleteItem(item.id, item.listId);
 }
