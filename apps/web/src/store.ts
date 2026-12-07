@@ -264,16 +264,20 @@ export class ShoppingDb extends Dexie {
   /**
    * Drop a List's Items that a complete server list no longer holds. The rows
    * and queued writes are read in the transaction that deletes, so a local
-   * write arriving mid-pull is seen; every Item with a pending write survives.
-   * Server-driven cleanup queues nothing.
+   * write arriving mid-pull is seen. A write still queued, or acknowledged
+   * after this pull began, outranks the response; cleanup queues nothing.
    */
-  async reconcileItems(listId: string, serverIds: readonly string[]): Promise<void> {
+  async reconcileItems(
+    listId: string,
+    serverIds: readonly string[],
+    pullStartedAt: string,
+  ): Promise<void> {
     const keep = new Set(serverIds);
     await this.transaction("rw", this.items, this.outbox, async () => {
       const pending = await this.outbox
         .where("targetType")
         .equals("item")
-        .filter((entry) => entry.syncedAt === null)
+        .filter((entry) => entry.syncedAt === null || entry.syncedAt >= pullStartedAt)
         .toArray();
       for (const entry of pending) {
         keep.add(entry.targetId);

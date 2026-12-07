@@ -137,6 +137,8 @@ describe("Items on a List", () => {
       updatedAt: "2026-02-01T09:00:00.000Z",
     };
     await db.syncItem(gone);
+    const otherList: Item = { ...gone, id: "item-other", listId: "list-other" };
+    await db.syncItem(otherList);
     const pending = await addItem(db, list.id, "Milk");
     const queued = await db.pendingOutboxEntries();
     stubApi({ [`GET /api/lists/${list.id}/items`]: { items: [] } });
@@ -144,7 +146,63 @@ describe("Items on a List", () => {
     await syncItemsFromServer(db, list.id);
 
     expect(await db.getItems(list.id)).toEqual([pending]);
+    expect(await db.getItems("list-other")).toEqual([otherList]);
     expect(await db.pendingOutboxEntries()).toEqual(queued);
+  });
+
+  it("keeps an Item pushed while an older Item-list response is in flight", async () => {
+    const pushed = await addItem(db, list.id, "Milk");
+    let release!: () => void;
+    const response = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let started!: () => void;
+    const requested = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    stubApi({
+      [`GET /api/lists/${list.id}/items`]: async () => {
+        started();
+        await response;
+        return { items: [] };
+      },
+      [`PUT /api/lists/${list.id}/items/*`]: (init) => {
+        const body = JSON.parse(String(init?.body));
+        return {
+          item: {
+            ...body,
+            id: pushed.id,
+            listId: list.id,
+            createdAt: pushed.createdAt,
+            updatedAt: new Date().toISOString(),
+          },
+        };
+      },
+    });
+
+    const pull = syncItemsFromServer(db, list.id);
+    await requested;
+    await syncOutbox(db);
+    release();
+    await pull;
+
+    expect((await db.getItems(list.id)).map((item) => item.id)).toEqual([pushed.id]);
+    expect((await db.outbox.toArray()).filter((entry) => entry.operation === "delete")).toEqual([]);
+
+    // With no write in flight, a later pull reconciles it normally.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await syncItemsFromServer(db, list.id);
+    expect(await db.getItems(list.id)).toEqual([]);
+  });
+
+  it("keeps a synced Item when the Item-list body is malformed", async () => {
+    const synced = await addItem(db, list.id, "Milk");
+    await db.drainOutbox(async () => true);
+    stubApi({ [`GET /api/lists/${list.id}/items`]: { items: "not-an-array" } });
+
+    await syncItemsFromServer(db, list.id);
+
+    expect(await db.getItems(list.id)).toEqual([synced]);
   });
 
   it("shows a pulled List in position order, so the newest Item still leads after Sync", async () => {

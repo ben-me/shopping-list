@@ -31,7 +31,7 @@ A private household PWA for collecting what to buy and tracking who paid. It wor
 - Dexie holds the working copy and outbox; the UI reads locally. List creation/deletion and Item/Payment changes work offline. The service worker caches the app shell for offline startup.
 - Sync drains the outbox before pulling server rows. It runs after reconnect, when the app becomes visible, and every 60 seconds while visible and online. Hidden or offline apps do not poll.
 - Conditional requests use ETags; unchanged reads return `304` without a body. Member names are cached locally for offline display.
-- List and Membership pulls replace stale local sets. Item pulls upsert returned rows and, after a complete response, drop local Items the List no longer returns without queueing deletes; rows with unsynced local writes survive. Pending deletes and newer local edits are protected, and Payment pulls currently only upsert.
+- List and Membership pulls replace stale local sets. Item pulls upsert returned rows and, after a complete response, drop local Items the List no longer returns without queueing deletes; rows with queued or just-acknowledged local writes survive. Pending deletes and newer local edits are protected, and Payment pulls currently only upsert.
 - The web add flow rejects an Item submission whose trimmed name matches any Item already in that List case-insensitively: it writes nothing and shows a quiet hint instead. This is a submission guard only, not a uniqueness constraint; independent offline or simultaneous adds are never merged or deduped. The API accepts partial Item/Payment updates, although the current outbox sends the record's current fields. There is no conflict UI.
 
 ## Architecture
