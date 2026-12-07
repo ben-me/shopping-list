@@ -103,7 +103,7 @@ describe("ListView", () => {
     expect(wrapper.find("p.hint").exists()).toBe(false);
   });
 
-  it("ignores a duplicate read that finishes after the input changed", async () => {
+  it("ignores a duplicate read that finishes after the input or List changed", async () => {
     stubOfflineServer();
     const existing: Item = {
       id: "item-bread",
@@ -117,7 +117,7 @@ describe("ListView", () => {
     };
     await db.syncItem(existing);
 
-    const wrapper = await mountList();
+    const { wrapper, router } = await mountApp(`/list/${list.id}`);
     await flushPromises();
     await settle();
 
@@ -158,6 +158,46 @@ describe("ListView", () => {
 
     expect(wrapper.find("p.hint").exists()).toBe(false);
     expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+
+    // Checking one List must not leave its hint after a route to another List.
+    const otherList: List = { ...list, id: "list-2", name: "Other" };
+    await db.syncList(otherList);
+    await router.push(`/list/${otherList.id}`);
+    await flushPromises();
+    await settle();
+    await wrapper.find('input[name="item"]').setValue("bread");
+    deferRead();
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    await router.push(`/list/${list.id}`);
+    await flushPromises();
+    resolveRead([existing]);
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find("p.hint").exists()).toBe(false);
+    expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.getItems(otherList.id)).toEqual([]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+
+    // A read for one List must not add to whichever List the route now shows.
+    await router.push(`/list/${otherList.id}`);
+    await flushPromises();
+    await settle();
+    await wrapper.find('input[name="item"]').setValue("bread");
+    deferRead();
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    await router.push(`/list/${list.id}`);
+    await flushPromises();
+    resolveRead([]);
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find("p.hint").exists()).toBe(false);
+    expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.getItems(otherList.id)).toEqual([]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
