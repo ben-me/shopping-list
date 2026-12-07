@@ -10,6 +10,8 @@ export interface Item {
   id: string;
   listId: string;
   name: string;
+  /** How many of this Item to buy; always a positive integer. */
+  quantity: number;
   checked: boolean;
   checkedAt?: string;
   /**
@@ -101,6 +103,8 @@ export interface Owed {
 }
 
 /** Sync upsert fields (ADR 0001): per-field reconcile; id from the URL, timestamps server-stamped. */
-export type ItemUpdate = Partial<Pick<Item, "name" | "checked" | "checkedAt" | "position">>;
+export type ItemUpdate = Partial<
+  Pick<Item, "name" | "quantity" | "checked" | "checkedAt" | "position">
+>;
 
 export type PaymentUpdate = Partial<Pick<Payment, "amountInCents" | "paidAt">>;

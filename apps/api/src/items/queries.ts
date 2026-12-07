@@ -34,6 +34,7 @@ export async function createItem(db: Db, input: CreateItemInput): Promise<Item> 
       id: input.id ?? newId(),
       listId: input.listId,
       name: input.name,
+      quantity: input.quantity ?? 1,
       checked: input.checked ?? false,
       checkedAt: input.checked === true ? (input.checkedAt ?? timestamp) : undefined,
       position: input.position ?? (await nextPosition(db, input.listId)),
@@ -78,6 +79,7 @@ export interface CreateItemInput {
   id?: string;
   listId: string;
   name: string;
+  quantity?: number;
   checked?: boolean;
   checkedAt?: string;
   position?: number;
@@ -85,6 +87,7 @@ export interface CreateItemInput {
 
 export interface UpdateItemInput {
   name?: string;
+  quantity?: number;
   checked?: boolean;
   checkedAt?: string;
   position?: number;

@@ -32,6 +32,7 @@ export function registerItemRoutes(app: App) {
       id: itemId,
       listId,
       name: itemUpdate.name,
+      quantity: itemUpdate.quantity,
       checked: itemUpdate.checked,
       checkedAt: itemUpdate.checkedAt,
       position: itemUpdate.position,
@@ -59,6 +60,7 @@ async function getItemBelongingToList(db: Db, listId: string, itemId: string) {
 
 const ITEM_UPDATE_RULES: Record<keyof ItemUpdate, (value: unknown) => boolean> = {
   name: (value) => typeof value === "string" && value.trim() !== "",
+  quantity: (value) => typeof value === "number" && Number.isInteger(value) && value > 0,
   checked: (value) => typeof value === "boolean",
   checkedAt: (value) => typeof value === "string",
   position: (value) => typeof value === "number" && Number.isFinite(value),

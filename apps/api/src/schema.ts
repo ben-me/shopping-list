@@ -181,6 +181,8 @@ export const items = sqliteTable(
       .notNull()
       .references(() => lists.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    /** How many of this Item to buy; always a positive integer. */
+    quantity: integer("quantity").notNull().default(1),
     checked: integer("checked", { mode: "boolean" }).notNull().default(false),
     checkedAt: text("checked_at"),
     /** Dense within the List; a tie falls back to `createdAt` ordering. */

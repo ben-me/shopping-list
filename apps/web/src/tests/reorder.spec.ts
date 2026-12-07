@@ -28,6 +28,7 @@ function item(id: string, name: string, position: number): Item {
     id,
     listId: list.id,
     name,
+    quantity: 1,
     checked: false,
     position,
     createdAt: new Date().toISOString(),
