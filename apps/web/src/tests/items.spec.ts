@@ -33,7 +33,13 @@ describe("Items on a List", () => {
 
     const item = await addItem(db, list.id, "  Milk  ");
 
-    expect(item).toMatchObject({ listId: list.id, name: "Milk", checked: false, position: 0 });
+    expect(item).toMatchObject({
+      listId: list.id,
+      name: "Milk",
+      quantity: 1,
+      checked: false,
+      position: 0,
+    });
     expect((await db.getItems(list.id)).map((i) => i.name)).toEqual(["Milk"]);
     expect(await db.pendingOutboxEntries()).toHaveLength(1);
   });
@@ -104,7 +110,7 @@ describe("Items on a List", () => {
       id: "item-server",
       listId: list.id,
       name: "Bread",
-      quantity: 1,
+      quantity: 3,
       checked: true,
       checkedAt: "2026-02-01T10:00:00.000Z",
       position: 0,

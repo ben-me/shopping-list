@@ -565,6 +565,26 @@ async function openV2Store(name: string, items: Array<Record<string, unknown>>) 
   return upgraded;
 }
 
+describe("opening a Store whose Items predate quantities", () => {
+  it("backfills missing quantities to 1 and keeps valid ones without queueing a write", async () => {
+    dbNumber += 1;
+    const upgraded = await openV2Store(`test-upgrade-${dbNumber}`, [
+      legacyItem("item-a", "Apples", createdAt[0]!, 0),
+      { ...legacyItem("item-b", "Bread", createdAt[1]!, 1), quantity: 2, checked: true },
+      { ...legacyItem("item-c", "Cheese", createdAt[2]!, 2), quantity: 0 },
+    ]);
+
+    const items = await upgraded.getItems(legacyListId);
+    expect(items.map((i) => [i.name, i.quantity, i.checked])).toEqual([
+      ["Apples", 1, false],
+      ["Bread", 2, true],
+      ["Cheese", 1, false],
+    ]);
+    expect(items.map((i) => i.updatedAt)).toEqual(createdAt);
+    expect(await upgraded.pendingOutboxEntries()).toEqual([]);
+  });
+});
+
 describe("opening a Store whose Items predate positions", () => {
   it("backfills dense positions in the order the Items were shown", async () => {
     dbNumber += 1;

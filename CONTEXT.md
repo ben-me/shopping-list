@@ -6,6 +6,7 @@ A household PWA for sharing shopping Lists and recording Payments. Use this voca
 
 - **List** — A shared collection of Items, owned by exactly one user. Avoid “workspace” or “grocery list”.
 - **Item** — One thing to buy. It can be checked off, unchecked, reordered, or removed independently of Payments. Avoid “product” or “entry”.
+- **Quantity** — How many of an Item to buy: a positive integer, defaulting to `1`. It is not a price.
 - **Checking Off (Tick)** — Marking an Item as bought; it records no money.
 - **Owner** — The List creator. Only the Owner manages Invitations and Members or permanently deletes the List. Avoid “admin” in this context.
 - **Member** — The Owner or an invited user who joined the List. Members have equal Item rights and manage their own Payments.

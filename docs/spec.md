@@ -14,6 +14,7 @@ A private household PWA for collecting what to buy and tracking who paid. It wor
 ## Lists and Items
 
 - Members create Lists and add, check, uncheck, reorder, and remove Items. Checking an Item never creates or changes a Payment.
+- Every Item has a positive integer `quantity`, defaulting to `1`; it survives Sync, and the current UI does not edit it.
 - New Items appear at the top. Each has a numeric `position`; prepending uses a value below the first Item, and dragging writes a position between its new neighbours without renumbering the List.
 - The Owner can permanently delete a List online or offline. Deletion cascades to its Memberships, Invitations, Items, and Payments, with no recovery.
 

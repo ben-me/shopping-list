@@ -32,8 +32,9 @@ const kinds = [
     path: "items",
     queueWrite: async () => {
       const item = await addItem(db, list.id, "Milk");
+      await db.putItem({ ...item, quantity: 3 });
       await db.setItemChecked(item.id, list.id, true);
-      return { id: item.id, sent: { name: "Milk", checked: true } };
+      return { id: item.id, sent: { name: "Milk", quantity: 3, checked: true } };
     },
     queueDelete: async () => {
       const item = await addItem(db, list.id, "Milk");
