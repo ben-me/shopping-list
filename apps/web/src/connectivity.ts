@@ -116,13 +116,13 @@ async function runPass(db: ShoppingDb, scope: SyncScope): Promise<void> {
 }
 
 /**
- * How often the open app re-syncs without any user action: changes that
- * happened elsewhere while this device stayed online — a new Invitation, a
- * List renamed, a Membership revoked — arrive within this window even when
- * the user sits on a List screen the whole time. Visibility-gated below, so
- * a hidden tab never polls.
+ * How often the open app re-syncs without any user action: changes made on
+ * another device — an Item checked, a List renamed, a new Invitation — arrive
+ * within a few seconds even when the user sits on a List screen the whole
+ * time. Conditional reads keep each foreground check cheap; the watcher
+ * collapses overlaps, and visibility-gates below so a hidden tab never polls.
  */
-export const SYNC_POLL_MS = 60_000;
+export const SYNC_POLL_MS = 3_000;
 
 /**
  * Keep the device in sync without user action. Installs listeners that:
@@ -133,7 +133,8 @@ export const SYNC_POLL_MS = 60_000;
  *   into signal" moment — mobile browsers do not always fire `online`
  *   reliably, and the event can fire while the app is hidden); and
  * - poll once per {@link SYNC_POLL_MS} while online and visible, so unseen
- *   changes arrive without waiting for a reconnect or a navigation.
+ *   changes on other devices arrive within a few seconds without waiting
+ *   for a reconnect or a navigation.
  *
  * This watcher is the only reconnect trigger in the app; views subscribe
  * with {@link onSyncPass} rather than listening for `online` themselves, so
