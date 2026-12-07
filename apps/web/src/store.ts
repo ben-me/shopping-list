@@ -148,6 +148,34 @@ export class ShoppingDb extends Dexie {
     });
   }
 
+  /**
+   * Step an Item's quantity by one: a command, for the same reason as
+   * {@link setItemChecked}. Reads the row inside the transaction, so repeated
+   * taps build on the latest quantity instead of overwriting each other.
+   */
+  async adjustItemQuantity(id: string, listId: string, delta: 1 | -1): Promise<Item> {
+    const timestamp = now();
+    return this.transaction("rw", this.items, this.outbox, async () => {
+      const current = await this.items.get(id);
+      if (!current || current.listId !== listId) {
+        throw new Error(`No Item ${id} in List ${listId}`);
+      }
+      const updated: Item = {
+        ...current,
+        quantity: Math.max(1, current.quantity + delta),
+        updatedAt: timestamp,
+      };
+      await this.items.put(updated);
+      await this.queueOutboxWrite({
+        targetType: "item",
+        targetId: id,
+        listId,
+        operation: "update",
+      });
+      return updated;
+    });
+  }
+
   /** One row written, one queued: a move rewrites a position key, not the List. */
   async moveItem(listId: string, itemId: string, index: number): Promise<void> {
     await this.transaction("rw", this.items, this.outbox, async () => {
