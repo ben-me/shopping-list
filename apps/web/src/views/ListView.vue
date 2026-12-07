@@ -54,13 +54,20 @@ function onReorder(event: DraggableEvent<Item>) {
 }
 
 async function onAdd() {
-  const duplicate = await findDuplicateItem(db, listId.value, itemForm.value.name);
+  itemError.value = null;
+  duplicateHint.value = null;
+  const name = itemForm.value.name;
+  const duplicate = await findDuplicateItem(db, listId.value, name);
+  // The input may have changed while IndexedDB was reading: this submission is stale.
+  if (itemForm.value.name !== name) {
+    return;
+  }
   if (duplicate) {
     duplicateHint.value = `${duplicate.name} is already on this list`;
     return;
   }
   const added = await submit({ error: itemError }, "Could not add the item", () =>
-    addItem(db, listId.value, itemForm.value.name),
+    addItem(db, listId.value, name),
   );
   if (!added) {
     return;
