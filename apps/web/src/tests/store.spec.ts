@@ -277,6 +277,44 @@ describe("ShoppingDb", () => {
     expect(await db.pendingOutboxEntries()).toHaveLength(1);
   });
 
+  it("steps an Item's quantity on the latest row and clamps at one", async () => {
+    const stored = { ...milk, quantity: 1, checked: true, checkedAt: now(), position: 7 };
+    await db.putItem(stored);
+    await db.drainOutbox(async () => true);
+
+    // No await in between, so each tap must read what the previous one wrote.
+    const increments = await Promise.all([
+      db.adjustItemQuantity(milk.id, list.id, 1),
+      db.adjustItemQuantity(milk.id, list.id, 1),
+    ]);
+    expect(increments.map((item) => item.quantity).sort()).toEqual([2, 3]);
+
+    const decrements = await Promise.all([
+      db.adjustItemQuantity(milk.id, list.id, -1),
+      db.adjustItemQuantity(milk.id, list.id, -1),
+      db.adjustItemQuantity(milk.id, list.id, -1),
+    ]);
+    expect(decrements.map((item) => item.quantity).sort()).toEqual([1, 1, 2]);
+
+    expect(await db.getItem(milk.id)).toMatchObject({
+      name: milk.name,
+      quantity: 1,
+      checked: true,
+      checkedAt: stored.checkedAt,
+      position: 7,
+      createdAt: milk.createdAt,
+    });
+    expect(
+      (await db.pendingOutboxEntries()).map((entry) => [
+        entry.targetType,
+        entry.targetId,
+        entry.listId,
+        entry.operation,
+      ]),
+    ).toEqual(Array.from({ length: 5 }, () => ["item", milk.id, list.id, "update"]));
+    expect(await db.getPayments(list.id)).toEqual([]);
+  });
+
   it("edits a Payment's amount without touching its date or id", async () => {
     await db.putPayment(pay1);
 

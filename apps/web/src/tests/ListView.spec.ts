@@ -62,6 +62,30 @@ describe("ListView", () => {
     expect(wrapper.find("label span:last-child").text()).toContain("Milk");
   });
 
+  it("names both quantity buttons after the Item and disables minus at one", async () => {
+    await db.putItem({
+      id: "item-1",
+      listId: list.id,
+      name: "Milk",
+      quantity: 1,
+      checked: false,
+      position: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    stubOfflineServer();
+
+    const wrapper = await mountList();
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find(".quantity span").text()).toBe("1");
+    const decrease = wrapper.find('button[aria-label="Decrease quantity of Milk"]');
+    const increase = wrapper.find('button[aria-label="Increase quantity of Milk"]');
+    expect((decrease.element as HTMLButtonElement).disabled).toBe(true);
+    expect((increase.element as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("rejects a duplicate submission with a quiet hint and clears stale errors and the hint", async () => {
     stubOfflineServer();
     const existing: Item = {
@@ -302,7 +326,7 @@ describe("ListView", () => {
     await flushPromises();
     await settle();
 
-    await wrapper.find("li button").trigger("click");
+    await wrapper.find('button[aria-label="Remove Milk"]').trigger("click");
     await flushPromises();
     await settle();
 

@@ -100,6 +100,13 @@ function onRemove(item: Item) {
   );
 }
 
+function onAdjust(item: Item, delta: 1 | -1) {
+  logRejection(
+    db.adjustItemQuantity(item.id, item.listId, delta).then(() => ignoreRejection(syncOutbox(db))),
+    "Changing the item quantity",
+  );
+}
+
 useSyncPass(async (db) => {
   await ignoreRejection(syncItemsFromServer(db, listId.value));
 });
@@ -140,6 +147,24 @@ onMounted(() => {
           />
           <span>{{ item.name }}</span>
         </label>
+        <div class="quantity">
+          <button
+            type="button"
+            :aria-label="`Decrease quantity of ${item.name}`"
+            :disabled="item.quantity <= 1"
+            @click="onAdjust(item, -1)"
+          >
+            −
+          </button>
+          <span>{{ item.quantity }}</span>
+          <button
+            type="button"
+            :aria-label="`Increase quantity of ${item.name}`"
+            @click="onAdjust(item, 1)"
+          >
+            +
+          </button>
+        </div>
         <button type="button" :aria-label="`Remove ${item.name}`" @click="onRemove(item)">×</button>
       </li>
     </ul>
@@ -215,6 +240,18 @@ ul.rows {
     font-weight: 500;
   }
 
+  .quantity {
+    display: flex;
+    flex: none;
+    align-items: center;
+
+    span {
+      min-width: var(--space-6);
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+  }
+
   &.done {
     background-color: var(--list-accent-soft, var(--color-marker-soft));
   }
@@ -226,6 +263,7 @@ ul.rows {
   }
 
   button {
+    flex: none;
     width: var(--control-size);
     background: none;
     color: var(--color-ink-muted);
