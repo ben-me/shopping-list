@@ -6,7 +6,7 @@ vi.mock(
 );
 
 import { flushPromises } from "@vue/test-utils";
-import type { List } from "@shopping-list/api/domain";
+import type { Item, List } from "@shopping-list/api/domain";
 import { db } from "../db";
 import type { SessionUser } from "../session";
 import { mountApp, resetStore, serverDown, settle, stubApi } from "./support/app";
@@ -60,6 +60,41 @@ describe("ListView", () => {
 
     expect(wrapper.text()).toContain("Household");
     expect(wrapper.find("label span:last-child").text()).toContain("Milk");
+  });
+
+  it("rejects a duplicate submission with a quiet hint and clears it when the name changes", async () => {
+    stubOfflineServer();
+    const existing: Item = {
+      id: "item-bread",
+      listId: list.id,
+      name: "Bread",
+      quantity: 2,
+      checked: true,
+      checkedAt: new Date().toISOString(),
+      position: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await db.syncItem(existing);
+
+    const wrapper = await mountList();
+    await flushPromises();
+    await settle();
+
+    const input = wrapper.find('input[name="item"]');
+    await input.setValue("  bread  ");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find("p.hint").text()).toBe("Bread is already on this list");
+    expect((input.element as HTMLInputElement).value).toBe("  bread  ");
+    expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+
+    await input.setValue("bread rolls");
+    await flushPromises();
+    expect(wrapper.find("p.hint").exists()).toBe(false);
   });
 
   it("adds an Item and it appears immediately, even when the server is unreachable", async () => {

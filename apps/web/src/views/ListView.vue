@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useDraggable, type DraggableEvent } from "vue-draggable-plus";
 import type { Item } from "@shopping-list/api/domain";
@@ -7,7 +7,7 @@ import ListScreen from "../components/ListScreen.vue";
 import { runSyncPass, useSyncPass } from "../connectivity";
 import { useDexieLiveData } from "../composables/useDexieLiveData";
 import { db } from "../db";
-import { addItem, removeItem, syncItemsFromServer } from "../items";
+import { addItem, findDuplicateItem, removeItem, syncItemsFromServer } from "../items";
 import { syncOutbox } from "../lists";
 import { ignoreRejection, logRejection } from "../utils/fireAndForget";
 import { submit } from "../utils/submit";
@@ -19,7 +19,15 @@ const itemForm = ref({
   name: "",
 });
 const itemError = ref<string | null>(null);
+const duplicateHint = ref<string | null>(null);
 const rows = ref<HTMLElement | null>(null);
+
+watch(
+  () => itemForm.value.name,
+  () => {
+    duplicateHint.value = null;
+  },
+);
 
 useDraggable(rows, items, {
   animation: 150,
@@ -46,6 +54,11 @@ function onReorder(event: DraggableEvent<Item>) {
 }
 
 async function onAdd() {
+  const duplicate = await findDuplicateItem(db, listId.value, itemForm.value.name);
+  if (duplicate) {
+    duplicateHint.value = `${duplicate.name} is already on this list`;
+    return;
+  }
   const added = await submit({ error: itemError }, "Could not add the item", () =>
     addItem(db, listId.value, itemForm.value.name),
   );
@@ -103,6 +116,7 @@ onMounted(() => {
         />
         <button type="submit">Add</button>
       </form>
+      <p v-if="duplicateHint" class="hint">{{ duplicateHint }}</p>
       <p v-if="itemError" class="error">{{ itemError }}</p>
     </template>
 
@@ -127,6 +141,11 @@ onMounted(() => {
 <style scoped>
 form input[name="item"] {
   flex: 1;
+}
+
+p.hint {
+  color: var(--color-ink-muted);
+  font-size: var(--fs-small);
 }
 
 ul.rows {
