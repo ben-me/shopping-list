@@ -60,6 +60,8 @@ export class ShoppingDb extends Dexie {
     this.version(2).stores({ memberNames: "memberId" });
     // The server backfilled Item positions; a device that pulled before it did not.
     this.version(3).stores({}).upgrade(backfillItemPositions);
+    // Quantity became required on every Item; rows stored before that have none.
+    this.version(4).stores({}).upgrade(backfillItemQuantities);
   }
 
   getLists(): Promise<List[]> {
@@ -426,6 +428,18 @@ function positionBetween(before: Item | undefined, after: Item | undefined): num
     return after ? after.position - 1 : 0;
   }
   return after ? (before.position + after.position) / 2 : before.position + 1;
+}
+
+async function backfillItemQuantities(tx: Transaction): Promise<void> {
+  const items = tx.table<Item, string>("items");
+  const invalid = (await items.toArray()).filter(
+    (item) => !Number.isInteger(item.quantity) || item.quantity < 1,
+  );
+  if (invalid.length === 0) {
+    return;
+  }
+  // Keep updatedAt and every other field: this is a shape fix, not an edit.
+  await items.bulkPut(invalid.map((item) => ({ ...item, quantity: 1 })));
 }
 
 async function backfillItemPositions(tx: Transaction): Promise<void> {

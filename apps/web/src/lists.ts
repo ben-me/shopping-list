@@ -89,6 +89,7 @@ async function drainOutbox(db: ShoppingDb): Promise<void> {
       }
       const itemUpdate: ItemUpdate = {
         name: item.name,
+        quantity: item.quantity,
         checked: item.checked,
         checkedAt: item.checkedAt,
         position: item.position,
