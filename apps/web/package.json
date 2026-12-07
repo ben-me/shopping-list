@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "pnpm type-check && pnpm build-only",
     "preview": "vite preview",
-    "test:unit": "vitest",
+    "test:unit": "vitest run",
     "test:e2e": "playwright test",
     "build-only": "vite build",
     "generate-pwa-assets": "pwa-assets-generator",
