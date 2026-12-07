@@ -20,6 +20,7 @@ function item(id: string, name: string): Item {
     id,
     listId: list.id,
     name,
+    quantity: 1,
     checked: false,
     position: 0,
     createdAt: now(),

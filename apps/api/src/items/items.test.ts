@@ -117,6 +117,34 @@ describe("item endpoints", () => {
     expect(listBody.items.map((i) => i.name)).toEqual(["Milk"]);
   });
 
+  it("defaults a new Item to quantity 1, persists a valid quantity, and rejects invalid ones", async () => {
+    const { cookie } = await signUp();
+    const listId = uniq("list");
+    const itemId = uniq("item");
+    await putList(cookie, listId, "Household");
+
+    const created = await putItem(cookie, listId, itemId, { name: "Milk" });
+    expect(created.status).toBe(201);
+    expect(((await created.json()) as { item: Item }).item.quantity).toBe(1);
+
+    const updated = await putItem(cookie, listId, itemId, { quantity: 3 });
+    expect(updated.status).toBe(200);
+    expect(((await updated.json()) as { item: Item }).item.quantity).toBe(3);
+
+    const reread = await getItems(cookie, listId);
+    expect(((await reread.json()) as { items: Item[] }).items[0]?.quantity).toBe(3);
+
+    for (const quantity of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, "2", null]) {
+      const invalid = await putItem(cookie, listId, itemId, { quantity });
+      expect(invalid.status).toBe(400);
+    }
+    const invalidCreate = await putItem(cookie, listId, uniq("item-invalid"), {
+      name: "Invalid",
+      quantity: 0,
+    });
+    expect(invalidCreate.status).toBe(400);
+  });
+
   it("ticks an Item off and the tick survives a reload of the List", async () => {
     const { cookie } = await signUp();
     const listId = uniq("list");

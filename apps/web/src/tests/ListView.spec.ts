@@ -46,6 +46,7 @@ describe("ListView", () => {
       id: "item-1",
       listId: list.id,
       name: "Milk",
+      quantity: 1,
       checked: false,
       position: 0,
       createdAt: new Date().toISOString(),

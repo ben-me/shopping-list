@@ -15,6 +15,7 @@ export async function addItem(db: ShoppingDb, listId: string, name: string): Pro
     id: crypto.randomUUID(),
     listId,
     name: trimmed,
+    quantity: 1,
     checked: false,
     position: first ? first.position - 1 : 0,
     createdAt: timestamp,
