@@ -56,10 +56,11 @@ function onReorder(event: DraggableEvent<Item>) {
 async function onAdd() {
   itemError.value = null;
   duplicateHint.value = null;
+  const listIdAtSubmit = listId.value;
   const name = itemForm.value.name;
-  const duplicate = await findDuplicateItem(db, listId.value, name);
-  // The input may have changed while IndexedDB was reading: this submission is stale.
-  if (itemForm.value.name !== name) {
+  const duplicate = await findDuplicateItem(db, listIdAtSubmit, name);
+  // The input or List may have changed while IndexedDB was reading: this submission is stale.
+  if (itemForm.value.name !== name || listId.value !== listIdAtSubmit) {
     return;
   }
   if (duplicate) {
@@ -67,7 +68,7 @@ async function onAdd() {
     return;
   }
   const added = await submit({ error: itemError }, "Could not add the item", () =>
-    addItem(db, listId.value, name),
+    addItem(db, listIdAtSubmit, name),
   );
   if (!added) {
     return;
