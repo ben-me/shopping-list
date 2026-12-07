@@ -70,6 +70,11 @@ async function tickPoll(): Promise<void> {
   vi.useRealTimers();
 }
 
+/** Pretend the tab is hidden or visible for the visibility-gated watcher. */
+function setVisibility(state: DocumentVisibilityState): void {
+  Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+}
+
 beforeEach(async () => {
   await db.lists.clear();
   await db.items.clear();
@@ -84,6 +89,7 @@ afterEach(() => {
   stopWatch = null;
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "visibilityState");
 });
 
 describe("startSyncWatcher", () => {
@@ -300,7 +306,9 @@ describe("startSyncWatcher", () => {
     expect(requests.filter((r) => r.url === "/api/lists")).toHaveLength(1);
   });
 
-  it("polls the server periodically while online and visible, with no user action", async () => {
+  it("polls the server every few seconds while online and visible, with no user action", async () => {
+    expect(SYNC_POLL_MS).toBeGreaterThanOrEqual(2_000);
+    expect(SYNC_POLL_MS).toBeLessThanOrEqual(5_000);
     const { requests } = stubServer((url) =>
       url === "/api/lists" ? jsonResponse({ lists: [] }) : undefined,
     );
@@ -310,6 +318,35 @@ describe("startSyncWatcher", () => {
 
     await vi.waitFor(() => {
       expect(requests.some((r) => r.url === "/api/lists")).toBe(true);
+    });
+  });
+
+  it("does not poll while the tab is hidden", async () => {
+    const { requests } = stubServer((url) =>
+      url === "/api/lists" ? jsonResponse({ lists: [] }) : undefined,
+    );
+    setVisibility("hidden");
+    watchWithPoll();
+
+    await tickPoll();
+    // Real time passes with nothing started: no pass reaches the server.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(requests.some((r) => r.url === "/api/lists")).toBe(false);
+  });
+
+  it("runs one immediate pass when the tab becomes visible again", async () => {
+    const { requests } = stubServer((url) =>
+      url === "/api/lists" ? jsonResponse({ lists: [] }) : undefined,
+    );
+    setVisibility("hidden");
+    watch();
+
+    setVisibility("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+
+    await vi.waitFor(() => {
+      expect(requests.filter((r) => r.url === "/api/lists")).toHaveLength(1);
     });
   });
 
