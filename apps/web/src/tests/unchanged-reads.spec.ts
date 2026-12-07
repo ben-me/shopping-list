@@ -114,6 +114,7 @@ describe("the reads a Sync pass pulls into the Store", () => {
       vi.spyOn(db, "syncList"),
       vi.spyOn(db, "removeList"),
       vi.spyOn(db, "syncItem"),
+      vi.spyOn(db, "reconcileItems"),
       vi.spyOn(db, "syncPayment"),
       vi.spyOn(db, "replaceMemberships"),
       vi.spyOn(db, "putMemberNames"),

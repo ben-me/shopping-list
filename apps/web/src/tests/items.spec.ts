@@ -125,6 +125,28 @@ describe("Items on a List", () => {
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
+  it("drops an Item the server no longer lists while keeping a pending local add", async () => {
+    const gone: Item = {
+      id: "item-gone",
+      listId: list.id,
+      name: "Bread",
+      quantity: 1,
+      checked: false,
+      position: 0,
+      createdAt: "2026-02-01T09:00:00.000Z",
+      updatedAt: "2026-02-01T09:00:00.000Z",
+    };
+    await db.syncItem(gone);
+    const pending = await addItem(db, list.id, "Milk");
+    const queued = await db.pendingOutboxEntries();
+    stubApi({ [`GET /api/lists/${list.id}/items`]: { items: [] } });
+
+    await syncItemsFromServer(db, list.id);
+
+    expect(await db.getItems(list.id)).toEqual([pending]);
+    expect(await db.pendingOutboxEntries()).toEqual(queued);
+  });
+
   it("shows a pulled List in position order, so the newest Item still leads after Sync", async () => {
     const milk: Item = {
       id: "item-milk",

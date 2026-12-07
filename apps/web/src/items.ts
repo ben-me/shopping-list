@@ -49,8 +49,17 @@ export async function removeItem(db: ShoppingDb, item: Item): Promise<void> {
 /** Pull the server's copy of a List's Items into the Store. */
 export async function syncItemsFromServer(db: ShoppingDb, listId: string): Promise<void> {
   await readIfModified<{ items?: Item[] }>(`/api/lists/${listId}/items`, async (body) => {
-    for (const item of body?.items ?? []) {
+    const items = body?.items;
+    // Only a complete list can say which rows are gone: a malformed body cannot.
+    if (!Array.isArray(items)) {
+      return;
+    }
+    for (const item of items) {
       await db.syncItem(item);
     }
+    await db.reconcileItems(
+      listId,
+      items.map((item) => item.id),
+    );
   });
 }
