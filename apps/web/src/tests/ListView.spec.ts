@@ -62,7 +62,7 @@ describe("ListView", () => {
     expect(wrapper.find("label span:last-child").text()).toContain("Milk");
   });
 
-  it("rejects a duplicate submission with a quiet hint and clears it when the name changes", async () => {
+  it("rejects a duplicate submission with a quiet hint and clears stale errors and the hint", async () => {
     stubOfflineServer();
     const existing: Item = {
       id: "item-bread",
@@ -82,12 +82,18 @@ describe("ListView", () => {
     await settle();
 
     const input = wrapper.find('input[name="item"]');
+    await input.setValue("   ");
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    expect(wrapper.find("p.error").text()).toBe("Give the item a name");
+
     await input.setValue("  bread  ");
     await wrapper.find("form").trigger("submit");
     await flushPromises();
     await settle();
 
     expect(wrapper.find("p.hint").text()).toBe("Bread is already on this list");
+    expect(wrapper.find("p.error").exists()).toBe(false);
     expect((input.element as HTMLInputElement).value).toBe("  bread  ");
     expect(await db.getItems(list.id)).toEqual([existing]);
     expect(await db.pendingOutboxEntries()).toHaveLength(0);
@@ -95,6 +101,64 @@ describe("ListView", () => {
     await input.setValue("bread rolls");
     await flushPromises();
     expect(wrapper.find("p.hint").exists()).toBe(false);
+  });
+
+  it("ignores a duplicate read that finishes after the input changed", async () => {
+    stubOfflineServer();
+    const existing: Item = {
+      id: "item-bread",
+      listId: list.id,
+      name: "Bread",
+      quantity: 1,
+      checked: false,
+      position: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    await db.syncItem(existing);
+
+    const wrapper = await mountList();
+    await flushPromises();
+    await settle();
+
+    const input = wrapper.find('input[name="item"]');
+    const getItems = vi.spyOn(db, "getItems");
+    let resolveRead!: (items: Item[]) => void;
+    const deferRead = () => {
+      getItems.mockImplementationOnce(
+        () => new Promise<Item[]>((resolve) => (resolveRead = resolve)),
+      );
+    };
+
+    // A stale duplicate result must not leave a hint after the input moved on.
+    await input.setValue("bread");
+    deferRead();
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    await input.setValue("Milk");
+    await flushPromises();
+    resolveRead([existing]);
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find("p.hint").exists()).toBe(false);
+    expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
+
+    // The add uses the submitted snapshot, not whatever is typed when the read lands.
+    await input.setValue("Milk");
+    deferRead();
+    await wrapper.find("form").trigger("submit");
+    await flushPromises();
+    await input.setValue("bread");
+    await flushPromises();
+    resolveRead([existing]);
+    await flushPromises();
+    await settle();
+
+    expect(wrapper.find("p.hint").exists()).toBe(false);
+    expect(await db.getItems(list.id)).toEqual([existing]);
+    expect(await db.pendingOutboxEntries()).toHaveLength(0);
   });
 
   it("adds an Item and it appears immediately, even when the server is unreachable", async () => {
