@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useDraggable, type DraggableEvent } from "vue-draggable-plus";
 import type { Item } from "@shopping-list/api/domain";
 import ListScreen from "../components/ListScreen.vue";
-import { runSyncPass, useSyncPass } from "../connectivity";
+import { runSyncPass, startSyncWatcher, useSyncPass } from "../connectivity";
 import { useDexieLiveData } from "../composables/useDexieLiveData";
 import { db } from "../db";
 import { addItem, findDuplicateItem, removeItem, syncItemsFromServer } from "../items";
@@ -111,9 +111,16 @@ useSyncPass(async (db) => {
   await ignoreRejection(syncItemsFromServer(db, listId.value));
 });
 
-// useSyncPass registers its handler in an onMounted hook, so it must come first.
+let stopListSync: (() => void) | null = null;
+
 onMounted(() => {
   void ignoreRejection(runSyncPass(db, "list"));
+  stopListSync = startSyncWatcher(db, "list");
+});
+
+onUnmounted(() => {
+  stopListSync?.();
+  stopListSync = null;
 });
 </script>
 
