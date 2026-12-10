@@ -36,10 +36,12 @@ const payments = useLivePayments(listId);
 // Only this screen reads the Member names, so the read lives with its one reader.
 const memberNames = useDexieLiveData([], () => db.getMemberNames(), {});
 
+const today = new Date().toISOString();
+
 // Form state
 const paymentForm = ref({
   amount: "",
-  date: new Date().toISOString().slice(0, 10),
+  date: today.slice(0, 10),
 });
 const paymentError = ref<string | null>(null);
 
@@ -54,10 +56,12 @@ const myStanding = computed(() => {
   return figure ? owedPresentation(figure.amountInCents, userPaymentStatus) : null;
 });
 
-// Helpers
-// Noon, so a timezone either side of UTC cannot move the day.
-const isoFromDate = (date: string) =>
-  date === "" ? "" : new Date(`${date}T12:00:00.000Z`).toISOString();
+const isToday = (date: string) => {
+  if (today.slice(8, 10) === date.slice(8, 10)) {
+    return today;
+  }
+  return date;
+};
 const isOwn = (payment: Payment) => payment.memberId === session.user?.id;
 const memberLabel = (memberId: string) => {
   if (memberId === session.user?.id) {
@@ -84,7 +88,7 @@ async function onRecordPayment() {
       listId.value,
       user.id,
       paymentForm.value.amount,
-      isoFromDate(paymentForm.value.date),
+      isToday(paymentForm.value.date),
     ),
   );
   if (!recorded) {
@@ -98,7 +102,7 @@ async function onRecordPayment() {
 async function onSaveEdit(payment: Payment, amount: string, date: string) {
   await updatePayment(db, payment.id, payment.listId, {
     amountInEur: amount,
-    paidAt: isoFromDate(date),
+    paidAt: isToday(date),
   });
   ignoreRejection(syncOutbox(db));
 }
