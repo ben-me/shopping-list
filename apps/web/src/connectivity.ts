@@ -144,7 +144,7 @@ export const SYNC_POLL_MS = 3_000;
  * guard), so it can never stack with a reconnect or a view's own pass.
  * Returns a cleanup that removes the listeners and the poll.
  */
-export function startSyncWatcher(db: ShoppingDb): () => void {
+export function startSyncWatcher(db: ShoppingDb, scope: SyncScope = "global"): () => void {
   const markOffline = () => {
     online.value = false;
   };
@@ -152,12 +152,12 @@ export function startSyncWatcher(db: ShoppingDb): () => void {
   // switch and the poll rather than written twice.
   const syncIfVisible = () => {
     if (online.value && document.visibilityState === "visible") {
-      void ignoreRejection(runSyncPass(db));
+      void ignoreRejection(runSyncPass(db, scope));
     }
   };
   const markOnlineAndSync = () => {
     online.value = true;
-    void ignoreRejection(runSyncPass(db));
+    void ignoreRejection(runSyncPass(db, scope));
   };
 
   online.value = navigator.onLine;

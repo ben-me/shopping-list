@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { useRoute } from "vue-router";
 
 // Domain types
@@ -12,7 +12,7 @@ import { useLivePayments } from "../composables/useLivePayments";
 import { syncMembershipsFromServer, UNKNOWN_MEMBER_NAME } from "../members";
 import { addPayment, removePayment, syncPaymentsFromServer, updatePayment } from "../payments";
 import { syncOutbox } from "../lists";
-import { runSyncPass, useSyncPass } from "../connectivity";
+import { runSyncPass, startSyncWatcher, useSyncPass } from "../connectivity";
 import { db } from "../db";
 import { session } from "../session";
 import { computeOwed } from "../utils/computeOwed";
@@ -121,10 +121,18 @@ useSyncPass(async (db) => {
   ]);
 });
 
+let stopPaymentSync: (() => void) | null = null;
+
 onMounted(() => {
+  stopPaymentSync = startSyncWatcher(db, "list");
   // A list-scoped pass: this screen drains the outbox and pulls its own
   // Payments and Memberships, not the app-wide Lists index or inbox.
   void ignoreRejection(runSyncPass(db, "list"));
+});
+
+onUnmounted(() => {
+  stopPaymentSync?.();
+  stopPaymentSync = null;
 });
 </script>
 
